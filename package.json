@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-anniversary-calendar \"node --test 'tests/*.test.mjs'\""
+    "test:rules": "firebase emulators:exec --only firestore --project demo-anniversary-calendar \"node --test --test-concurrency=1 'tests/*.test.mjs'\""
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.15",
