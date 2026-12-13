@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
-import { disconnectPartner } from "../lib/partner.ts";
+import {
+  clearOneSidedPartners,
+  disconnectPartner,
+  findOneSidedPartners,
+} from "../lib/partner.ts";
 
 const projectId = "demo-anniversary-calendar";
 initializeApp({ projectId });
@@ -48,5 +52,34 @@ describe("disconnectPartner", () => {
     assert.equal(await partnerOf("mallory"), undefined);
     assert.equal(await partnerOf("bob"), "alice");
     assert.equal(await partnerOf("alice"), "bob");
+  });
+});
+
+describe("findOneSidedPartners / clearOneSidedPartners", () => {
+  test("相互になっていない partnerId だけを見つけて消す", async () => {
+    await users({
+      alice: { partnerId: "bob" },
+      bob: { partnerId: "alice" },
+      mallory: { partnerId: "bob" },
+      eve: { partnerId: "ghost" },
+      carol: { partnerId: null },
+      dave: {},
+    });
+
+    const found = await findOneSidedPartners(db);
+    assert.deepEqual(
+      found.sort((a, b) => a.userId.localeCompare(b.userId)),
+      [
+        { userId: "eve", partnerId: "ghost", partnersPartnerId: "missing" },
+        { userId: "mallory", partnerId: "bob", partnersPartnerId: "alice" },
+      ]
+    );
+
+    await clearOneSidedPartners(db, found);
+    assert.equal(await partnerOf("mallory"), undefined);
+    assert.equal(await partnerOf("eve"), undefined);
+    assert.equal(await partnerOf("alice"), "bob");
+    assert.equal(await partnerOf("bob"), "alice");
+    assert.deepEqual(await findOneSidedPartners(db), []);
   });
 });

@@ -21,3 +21,45 @@ export async function disconnectPartner(db: Firestore, myId: string) {
     }
   });
 }
+
+export type OneSidedPartner = {
+  userId: string;
+  partnerId: string;
+  // 相手側の partnerId（相手のドキュメントがなければ "missing"）
+  partnersPartnerId: string | null | "missing";
+};
+
+// partnerId が相互になっていない（A は B を指すが、B は A を指さない）ユーザーを探す
+export async function findOneSidedPartners(
+  db: Firestore
+): Promise<OneSidedPartner[]> {
+  const snap = await db.collection("users").get();
+  const partnerOf = new Map<string, string | null>();
+  snap.forEach((d) => partnerOf.set(d.id, d.data().partnerId ?? null));
+
+  const result: OneSidedPartner[] = [];
+  for (const [userId, partnerId] of partnerOf) {
+    if (!partnerId) continue;
+    const partnersPartnerId = partnerOf.has(partnerId)
+      ? partnerOf.get(partnerId)!
+      : "missing";
+    if (partnersPartnerId !== userId) {
+      result.push({ userId, partnerId, partnersPartnerId });
+    }
+  }
+  return result;
+}
+
+// 片側だけの partnerId を消す
+export async function clearOneSidedPartners(
+  db: Firestore,
+  targets: OneSidedPartner[]
+) {
+  const batch = db.batch();
+  for (const { userId } of targets) {
+    batch.update(db.collection("users").doc(userId), {
+      partnerId: FieldValue.delete(),
+    });
+  }
+  await batch.commit();
+}
