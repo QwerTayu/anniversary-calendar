@@ -6,7 +6,10 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 
 ## コマンド
 
-- `npm run dev`・`npm run build`・`npm run lint`。テストはない。変更したら `npm run build` と `npm run lint` を通す。
+- `npm run dev`・`npm run build`・`npm run lint`。変更したら `npm run build` と `npm run lint` を通す。
+- `npm run test:rules`：Firestore エミュレーターで、セキュリティルール（`tests/firestore.rules.test.mjs`）とパートナー連携の Admin 側の処理（`tests/partner.test.mjs`）をテストする。Java が要る。プロジェクト ID は `demo-` で始まるもので、本番には触れない。アプリのテストはこれだけ。
+- `npx firebase deploy --only firestore`：`firestore.rules` と `firestore.indexes.json` を本番に出す。**本番が変わる**ので、打つ前にユーザーに確かめる。
+- `node scripts/check-partners.mjs`：本番の `users` から、`partnerId` が相互になっていないものを探す（読むだけ）。`--fix` を付けると消す。`service-account.json` を読む。
 - `npx tsx scripts/test-send.ts`：全ユーザーの `fcmToken` にテスト通知を送る。ルート直下の `service-account.json` を読む（gitignore 済み）。**本番のユーザーに届く**ので、打つ前にユーザーに確かめる。
 - `/api/cron` は production 以外では `CRON_SECRET` を確かめないので、`npm run dev` 中に開けば手動で通知処理を動かせる。
 
@@ -14,7 +17,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 
 - `app/page.tsx`：ホーム（今日の記念日と、明日以降の直近の記念日）。`app/calendar`：月カレンダー。`app/settings`：通知とパートナー連携。下部ナビで切り替える。
 - `app/api/cron`：Vercel Cron（`vercel.json`、`0 0 * * *` = 9:00 JST）から呼ばれ、通知を送る。
-- `app/api/invite`・`accept`・`disconnect`：パートナー連携。Admin SDK で両方の `users` を書き換えるので API にしている。
+- `app/api/invite`・`accept`・`disconnect`：パートナー連携。Admin SDK で両方の `users` を書き換えるので API にしている。解除の処理は `lib/partner.ts`（Firestore を引数で受け取り、エミュレーターでテストする）。
 - `hooks/`：Firestore の購読（`useMemories`・`useHomeMemories`）、認証（`useAuth`）、通知の許可とトークン（`useFcmToken`）。
 - `lib/firebase/client.ts`（ブラウザ）と `lib/firebase/admin.ts`（サーバー専用、`server-only`）。
 - `public/firebase-messaging-sw.js`：FCM の Service Worker。Next のビルドに入らず `process.env` が使えないので、firebaseConfig を直接書いている。Firebase の apiKey は公開してよい値で、守りはセキュリティルールが受け持つ。このファイルは gitignore しない（本番から SW が消える）。
@@ -27,8 +30,14 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
   - `eventDate` は作成日時ではなく、記念日そのものの年月日。
 - `users/{uid}`：`userId`・`displayName`・`email`・`fcmToken`・`partnerId`・`mainMemoryId`・`createdAt`・`updatedAt`。ログイン時に `ensureUserDocument` が作る。
 - `invitations/{code}`：パートナー招待コード（6 文字）。`issuerId`・`expiresAt`（5 分）・`createdAt`。
-- 複合インデックスが要る（`userId` + `mmdd` の範囲 + `orderBy`、`isShared` を足した版など）。足りないと `failed-precondition` になり、エラーに出る URL から作る。
-- セキュリティルールとインデックスはリポジトリになく、Firebase コンソールで直接管理している。方針は「`users` は自分の uid だけ読み書き」「`memories` は `userId == auth.uid` のものだけ。create・update では `request.resource.data.userId` も自分であることを求める」。パートナーの共有記念日を読ませる部分の中身は、コンソールで確かめる。Admin SDK（cron・API）はルールを通らない。
+- セキュリティルールは `firestore.rules`、インデックスは `firestore.indexes.json` で管理する（2026-12 まではコンソールで直接管理していた）。コンソールでは変えず、ファイルを変えてデプロイする。Admin SDK（cron・API）はルールを通らない。
+  - `users`：読めるのは自分とパートナー。書けるのは自分だけで、`partnerId` はクライアントから変えられない（作るときは空だけ）。消すこともできない。
+    - `partnerId` をクライアントから書けたころは、他人の uid を入れるだけで、招待なしにその人の共有記念日とプロフィールを読めた。
+    - 消せたころは、消して作り直すと相手の `partnerId` だけが残った。
+  - `memories`：読めるのは自分のものと、パートナーの `isShared == true` のもの。書けるのは自分のものだけ（create・update では `request.resource.data.userId` も自分であることを求める）。
+  - `invitations`：クライアントからは読み書きできない（API だけが使う）。`expiresAt` に TTL を付けてあり、期限が過ぎると自動で消える。
+- 複合インデックス（`userId` + `mmdd` の範囲 + `orderBy`、`isShared` を足した版など）が要る。新しいクエリで `failed-precondition` になったら、`firestore.indexes.json` に足してデプロイする。
+- ルールを変えたら、`tests/firestore.rules.test.mjs` に、拒むべき書き込みと、アプリがふだん行う書き込みの両方のテストを足す。
 
 ## 仕様と、その理由
 
@@ -65,7 +74,8 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 
 ### パートナー連携（v2.0）
 
-- 片方が設定画面で招待コードを発行し（5 分で切れる）、もう片方が入力すると、`accept` がトランザクションで両方の `users.partnerId` を書く。連携済みの人は連携できない。`disconnect` は両方から消す。
+- 片方が設定画面で招待コードを発行し（5 分で切れる）、もう片方が入力すると、`accept` がトランザクションで両方の `users.partnerId` を書く。連携済みの人は連携できない。`disconnect` は両方から消す（相手が自分を指していないときは、相手には触らない）。
+- `partnerId` を書けるのは `accept`・`disconnect`（Admin SDK）だけ。2 人の `partnerId` は、いつも相互になっている前提で、ルールの「パートナーなら読める」もこの前提に立っている。
 - `isShared == true` の記念日だけが、相手のカレンダー・ホーム・通知に出る。相手の記念日は編集できず、共有のトグルも出さない。
 
 ### UI
