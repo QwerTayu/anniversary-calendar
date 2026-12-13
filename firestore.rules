@@ -10,8 +10,13 @@ service cloud.firestore {
         resource.data.partnerId == request.auth.uid ||            // 相手→自分
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.partnerId == userId // 自分→相手
       );
-      // それ以外は自分のみ
-      allow create, update, delete: if request.auth != null && request.auth.uid == userId;
+      // 書き込みは自分のみ。partnerId は /api/accept・/api/disconnect（Admin SDK）だけが書く。
+      // クライアントから書けると、他人の uid を入れて招待なしにその人の共有記念日とプロフィールを読めてしまう
+      allow create: if request.auth != null && request.auth.uid == userId
+        && request.resource.data.get('partnerId', null) == null;
+      allow update: if request.auth != null && request.auth.uid == userId
+        && request.resource.data.get('partnerId', null) == resource.data.get('partnerId', null);
+      allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
     // 記念日データ

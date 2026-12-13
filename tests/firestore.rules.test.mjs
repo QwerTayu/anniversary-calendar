@@ -1,0 +1,140 @@
+// Firestore のセキュリティルールのテスト。`npm run test:rules` でエミュレーターを立てて動かす
+import { readFileSync } from "node:fs";
+import { after, before, beforeEach, describe, test } from "node:test";
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+} from "@firebase/rules-unit-testing";
+import {
+  deleteDoc,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+} from "firebase/firestore";
+
+let testEnv;
+
+// alice と bob はパートナー（/api/accept が両方に partnerId を書いた状態）。carol は無関係
+const seed = async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "users/alice"), { userId: "alice", partnerId: "bob" });
+    await setDoc(doc(db, "users/bob"), {
+      userId: "bob",
+      partnerId: "alice",
+      email: "bob@example.com",
+    });
+    await setDoc(doc(db, "users/carol"), { userId: "carol", partnerId: null });
+    await setDoc(doc(db, "memories/bobShared"), {
+      userId: "bob",
+      title: "共有",
+      mmdd: "1212",
+      isShared: true,
+    });
+    await setDoc(doc(db, "memories/bobPrivate"), {
+      userId: "bob",
+      title: "非共有",
+      mmdd: "1212",
+      isShared: false,
+    });
+  });
+};
+
+const dbAs = (uid) => testEnv.authenticatedContext(uid).firestore();
+
+before(async () => {
+  testEnv = await initializeTestEnvironment({
+    projectId: "demo-anniversary-calendar",
+    firestore: { rules: readFileSync("firestore.rules", "utf8") },
+  });
+});
+
+beforeEach(async () => {
+  await testEnv.clearFirestore();
+  await seed();
+});
+
+after(async () => {
+  await testEnv.cleanup();
+});
+
+describe("パートナーの共有", () => {
+  test("パートナーは共有の記念日を読める", async () => {
+    await assertSucceeds(getDoc(doc(dbAs("alice"), "memories/bobShared")));
+  });
+
+  test("パートナーでも共有していない記念日は読めない", async () => {
+    await assertFails(getDoc(doc(dbAs("alice"), "memories/bobPrivate")));
+  });
+
+  test("パートナーはプロフィールを読める", async () => {
+    await assertSucceeds(getDoc(doc(dbAs("alice"), "users/bob")));
+  });
+
+  test("無関係のユーザーは共有の記念日もプロフィールも読めない", async () => {
+    const db = dbAs("carol");
+    await assertFails(getDoc(doc(db, "memories/bobShared")));
+    await assertFails(getDoc(doc(db, "users/bob")));
+  });
+});
+
+describe("partnerId はクライアントから書き換えられない", () => {
+  test("自分の partnerId を他人の uid にできない", async () => {
+    await assertFails(
+      setDoc(doc(dbAs("carol"), "users/carol"), { partnerId: "bob" }, { merge: true })
+    );
+  });
+
+  test("ドキュメントを消して作り直しても partnerId を付けられない", async () => {
+    const db = dbAs("carol");
+    await assertSucceeds(deleteDoc(doc(db, "users/carol")));
+    await assertFails(
+      setDoc(doc(db, "users/carol"), { userId: "carol", partnerId: "bob" })
+    );
+  });
+
+  test("書き換えに失敗したので、他人の共有記念日は読めないまま", async () => {
+    const db = dbAs("carol");
+    await setDoc(doc(db, "users/carol"), { partnerId: "bob" }, { merge: true }).catch(
+      () => {}
+    );
+    await assertFails(getDoc(doc(db, "memories/bobShared")));
+    await assertFails(getDoc(doc(db, "users/bob")));
+  });
+
+  test("パートナーがいる人も、partnerId を別の人に変えられない", async () => {
+    await assertFails(
+      updateDoc(doc(dbAs("alice"), "users/alice"), { partnerId: "carol" })
+    );
+  });
+});
+
+describe("アプリがふだん行う users の書き込みは通る", () => {
+  test("初回ログインで partnerId: null のドキュメントを作れる", async () => {
+    await assertSucceeds(
+      setDoc(doc(dbAs("dave"), "users/dave"), {
+        userId: "dave",
+        email: "dave@example.com",
+        partnerId: null,
+      })
+    );
+  });
+
+  test("partnerId 以外（fcmToken・mainMemoryId など）は更新できる", async () => {
+    const db = dbAs("alice");
+    await assertSucceeds(
+      setDoc(doc(db, "users/alice"), { fcmToken: "token" }, { merge: true })
+    );
+    await assertSucceeds(
+      updateDoc(doc(db, "users/alice"), { mainMemoryId: "bobShared" })
+    );
+  });
+
+  test("他人のドキュメントは書けない", async () => {
+    await assertFails(
+      setDoc(doc(dbAs("carol"), "users/bob"), { fcmToken: "x" }, { merge: true })
+    );
+  });
+});
