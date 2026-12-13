@@ -1,0 +1,52 @@
+// lib/partner.ts（Admin SDK 側のパートナー連携）のテスト。`npm run test:rules` でエミュレーターを立てて動かす
+import assert from "node:assert/strict";
+import { beforeEach, describe, test } from "node:test";
+import { initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
+import { disconnectPartner } from "../lib/partner.ts";
+
+const projectId = "demo-anniversary-calendar";
+initializeApp({ projectId });
+const db = getFirestore();
+
+const users = (data) =>
+  Promise.all(
+    Object.entries(data).map(([id, d]) => db.doc(`users/${id}`).set(d))
+  );
+const partnerOf = async (id) => (await db.doc(`users/${id}`).get()).data()?.partnerId;
+
+beforeEach(async () => {
+  const res = await fetch(
+    `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${projectId}/databases/(default)/documents`,
+    { method: "DELETE" }
+  );
+  assert.ok(res.ok);
+});
+
+describe("disconnectPartner", () => {
+  test("相互の連携なら、両方の partnerId を消す", async () => {
+    await users({ alice: { partnerId: "bob" }, bob: { partnerId: "alice" } });
+    await disconnectPartner(db, "bob");
+    assert.equal(await partnerOf("alice"), undefined);
+    assert.equal(await partnerOf("bob"), undefined);
+  });
+
+  test("相手のドキュメントがなくても失敗せず、自分の partnerId を消す", async () => {
+    await users({ bob: { partnerId: "alice" } });
+    await disconnectPartner(db, "bob");
+    assert.equal(await partnerOf("bob"), undefined);
+    assert.equal((await db.doc("users/alice").get()).exists, false);
+  });
+
+  test("相手が別の人と連携しているときは、相手の partnerId を消さない", async () => {
+    await users({
+      mallory: { partnerId: "bob" },
+      bob: { partnerId: "alice" },
+      alice: { partnerId: "bob" },
+    });
+    await disconnectPartner(db, "mallory");
+    assert.equal(await partnerOf("mallory"), undefined);
+    assert.equal(await partnerOf("bob"), "alice");
+    assert.equal(await partnerOf("alice"), "bob");
+  });
+});

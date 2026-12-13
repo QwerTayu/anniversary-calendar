@@ -89,11 +89,14 @@ describe("partnerId はクライアントから書き換えられない", () => 
     );
   });
 
-  test("ドキュメントを消して作り直しても partnerId を付けられない", async () => {
-    const db = dbAs("carol");
-    await assertSucceeds(deleteDoc(doc(db, "users/carol")));
+  test("自分の users ドキュメントを消せない（消して作り直すと片側だけの連携になる）", async () => {
+    await assertFails(deleteDoc(doc(dbAs("alice"), "users/alice")));
+    await assertFails(deleteDoc(doc(dbAs("carol"), "users/carol")));
+  });
+
+  test("ドキュメントがない状態からでも partnerId 付きでは作れない", async () => {
     await assertFails(
-      setDoc(doc(db, "users/carol"), { userId: "carol", partnerId: "bob" })
+      setDoc(doc(dbAs("dave"), "users/dave"), { userId: "dave", partnerId: "bob" })
     );
   });
 

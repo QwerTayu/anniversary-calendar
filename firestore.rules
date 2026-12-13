@@ -16,7 +16,8 @@ service cloud.firestore {
         && request.resource.data.get('partnerId', null) == null;
       allow update: if request.auth != null && request.auth.uid == userId
         && request.resource.data.get('partnerId', null) == resource.data.get('partnerId', null);
-      allow delete: if request.auth != null && request.auth.uid == userId;
+      // 消して作り直すと、相手の partnerId だけが残り片側だけの連携になる。アプリは users を消さない
+      allow delete: if false;
     }
 
     // 記念日データ
