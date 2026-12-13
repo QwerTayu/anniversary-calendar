@@ -8,8 +8,10 @@ import {
 } from "@firebase/rules-unit-testing";
 import {
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
+  serverTimestamp,
   setDoc,
   updateDoc,
 } from "firebase/firestore";
@@ -129,6 +131,38 @@ describe("アプリがふだん行う users の書き込みは通る", () => {
     );
     await assertSucceeds(
       updateDoc(doc(db, "users/alice"), { mainMemoryId: "bobShared" })
+    );
+  });
+
+  test("連携中のユーザーが再ログインしたとき（ensureUserDocument の updateDoc）", async () => {
+    await assertSucceeds(
+      updateDoc(doc(dbAs("alice"), "users/alice"), {
+        userId: "alice",
+        displayName: "Alice",
+        email: "alice@example.com",
+        updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  test("通知の OFF とピン留めの解除（deleteField）", async () => {
+    const db = dbAs("alice");
+    await assertSucceeds(
+      updateDoc(doc(db, "users/alice"), {
+        fcmToken: deleteField(),
+        mainMemoryId: deleteField(),
+      })
+    );
+  });
+
+  test("連携を解除したあと（partnerId のフィールドがない）の更新", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), "users/alice"), {
+        partnerId: deleteField(),
+      });
+    });
+    await assertSucceeds(
+      setDoc(doc(dbAs("alice"), "users/alice"), { fcmToken: "t" }, { merge: true })
     );
   });
 
