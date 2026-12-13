@@ -1,0 +1,107 @@
+# Anniversary Calendar
+
+記念日を年をまたいで振り返る「万年カレンダー」の PWA。カレンダーは 1/1〜12/31 の 366 日（2/29 を常に含む）だけで、年は持たない。日付をタップすると、過去の年の同じ月日の記念日がまとめて見える。毎朝 9:00（JST）に当日の記念日をプッシュ通知する。
+
+Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Firebase（Auth・Firestore・Cloud Messaging）。Vercel（Hobby）と Firebase（Spark）の無料枠で動かす。
+
+## コマンド
+
+- `npm run dev`・`npm run build`・`npm run lint`。テストはない。変更したら `npm run build` と `npm run lint` を通す。
+- `npx tsx scripts/test-send.ts`：全ユーザーの `fcmToken` にテスト通知を送る。ルート直下の `service-account.json` を読む（gitignore 済み）。**本番のユーザーに届く**ので、打つ前にユーザーに確かめる。
+- `/api/cron` は production 以外では `CRON_SECRET` を確かめないので、`npm run dev` 中に開けば手動で通知処理を動かせる。
+
+## 構成
+
+- `app/page.tsx`：ホーム（今日の記念日と、明日以降の直近の記念日）。`app/calendar`：月カレンダー。`app/settings`：通知とパートナー連携。下部ナビで切り替える。
+- `app/api/cron`：Vercel Cron（`vercel.json`、`0 0 * * *` = 9:00 JST）から呼ばれ、通知を送る。
+- `app/api/invite`・`accept`・`disconnect`：パートナー連携。Admin SDK で両方の `users` を書き換えるので API にしている。
+- `hooks/`：Firestore の購読（`useMemories`・`useHomeMemories`）、認証（`useAuth`）、通知の許可とトークン（`useFcmToken`）。
+- `lib/firebase/client.ts`（ブラウザ）と `lib/firebase/admin.ts`（サーバー専用、`server-only`）。
+- `public/firebase-messaging-sw.js`：FCM の Service Worker。Next のビルドに入らず `process.env` が使えないので、firebaseConfig を直接書いている。Firebase の apiKey は公開してよい値で、守りはセキュリティルールが受け持つ。このファイルは gitignore しない（本番から SW が消える）。
+
+## データモデル（Firestore）
+
+- `memories/{id}`：`userId`・`title`・`detail`・`eventDate`（Timestamp）・`mmdd`（"0425" の形の文字列）・`isShared`・`createdAt`・`updatedAt`。
+  - `mmdd` は、年を無視して月日で検索するためのフィールド。Timestamp では「どの年でも 12/12」のクエリが書けないため。保存・更新のたびに `eventDate` から計算し直す。
+  - 月のデータは `mmdd >= "mm00"` かつ `<= "mm99"` で取る。月末を計算しなくてよく、課金はヒットした件数なので範囲を広げても変わらない（`mm30` で止めると 31 日が漏れる）。
+  - `eventDate` は作成日時ではなく、記念日そのものの年月日。
+- `users/{uid}`：`userId`・`displayName`・`email`・`fcmToken`・`partnerId`・`mainMemoryId`・`createdAt`・`updatedAt`。ログイン時に `ensureUserDocument` が作る。
+- `invitations/{code}`：パートナー招待コード（6 文字）。`issuerId`・`expiresAt`（5 分）・`createdAt`。
+- 複合インデックスが要る（`userId` + `mmdd` の範囲 + `orderBy`、`isShared` を足した版など）。足りないと `failed-precondition` になり、エラーに出る URL から作る。
+- セキュリティルールとインデックスはリポジトリになく、Firebase コンソールで直接管理している。方針は「`users` は自分の uid だけ読み書き」「`memories` は `userId == auth.uid` のものだけ。create・update では `request.resource.data.userId` も自分であることを求める」。パートナーの共有記念日を読ませる部分の中身は、コンソールで確かめる。Admin SDK（cron・API）はルールを通らない。
+
+## 仕様と、その理由
+
+### 日付
+
+- **2/29 は平年でも表示・編集できる。** 万年カレンダーなので、1 年に存在しうる日はすべて出す。
+  - 平年の 2/29 の曜日は「2/28 の翌日」として出し、`isToday` は常に false にする。`new Date(年, 1, 29)` が 3/1 に繰り越され、3/1 に 2/29 が光るのを防ぐため（`lib/date-utils.ts`）。
+  - URL で 2/29 を開くときだけ、年を 2000（うるう年）として扱う（`components/calendar/MonthlyCalendar.tsx`）。
+- **曜日は「今年」のもの。** 年は URL に入れない。年を入れるとブックマークが古くなるし、曜日は今年でしか描かないので `new Date()` で足りる。
+- URL は `/calendar?month=12&date=12-14`。`date` はゼロ埋めしない `M-d`。月の移動は今年の中で回る（12 月の次は 1 月）。ホームのカードからこの URL に飛ぶとモーダルが開く。
+- 日付の計算はタイムゾーンでずれやすい。
+  - Vercel のサーバーは UTC なので、cron は +9 時間して JST の今日の `mmdd` を出す。
+  - `new Date("yyyy-MM-dd")` は UTC として読まれる。
+  - 年をまたぐ「次の記念日」の計算（12 月に見た 1 月の記念日）は、過去に「年が常に 1 年後になる」バグを出した（v2.0.2）。
+  - このあたりを触ったら、月末・年末・2/29 で確かめる。
+
+### 通知
+
+- 通知は毎朝 9:00 JST の 1 回だけ。Hobby の Vercel Cron は 1 ジョブ・1 日 1 回までなので、ユーザーごとの時刻指定は無料枠ではできない（将来の TODO）。
+- **FCM トークンは 1 人 1 つ**（`users.fcmToken`）。別の端末で ON にすると上書きされ、前の端末には届かなくなる。これは仕様なので、複数端末対応に変えない。
+- 通知の許可は、ページを開いたときではなく、ボタン（`FcmManager`・設定画面のスイッチ）を押したときに求める。自動で求めるとブラウザにブロックされやすいため。
+- 設定画面のスイッチの OFF は「サーバーからトークンを消す」こと。ブラウザで一度ブロックした許可はアプリからは戻せない。
+- 当日の通知には、自分の記念日と、パートナーが `isShared` にした記念日をまとめる。
+- iOS は、ホーム画面に追加した PWA（iOS 16.4 以上）でしか Web Push を許可できない。
+- FCM は Edge では受け取れなかった。通知の確認は Chrome でする。
+- タブを開いているあいだは SW ではなく `onMessage`（`useFcmToken`）が受け取る。
+
+### ピン留め（代表記念日）
+
+- `users.mainMemoryId` に 1 つだけ持つ。`memories` に `isPinned` を持たせるより「1 人 1 つ」を守りやすいため。
+- 別の記念日と競合したら confirm を出し、キャンセルなら保存しない。
+- 未来の日付はピン留めできない（経過日数がマイナスになるため）。
+- ヘッダーには、ピン留めした記念日からの日数を「XXX Days Anniversary」と出し、ピン留めがなければ「Anniversary Calendar」と出す。パートナーの共有記念日もピン留めできる（v2.0）。
+
+### パートナー連携（v2.0）
+
+- 片方が設定画面で招待コードを発行し（5 分で切れる）、もう片方が入力すると、`accept` がトランザクションで両方の `users.partnerId` を書く。連携済みの人は連携できない。`disconnect` は両方から消す。
+- `isShared == true` の記念日だけが、相手のカレンダー・ホーム・通知に出る。相手の記念日は編集できず、共有のトグルも出さない。
+
+### UI
+
+- shadcn/ui のシンプルな見た目で、Slate 系に、記念日のドットや通知ボタンはオレンジ。
+- 月タブ（`MonthSelector`）は必須の UI で、消さない（過去に 2 回消されて戻した）。
+- カレンダー画面は、PC で `max-w-md` で中央に寄せない。横画面ではカレンダーとリストを横に、縦画面では縦に並べる（Tailwind の `landscape:`）。ホームやモーダルは `max-w-md` を使っている。
+- 月の切り替えは shadcn の Tabs ではなく、横にスクロールするボタンの列（スマホで使いやすいため）。
+- 文言は丁寧でやわらかい日本語（「思い出を振り返りましょう。」）。
+- アプリのバージョンは `next.config.ts` が `package.json` の version を `NEXT_PUBLIC_APP_VERSION` として渡し、設定画面に出す。
+
+## コードの書き方
+
+- ESLint の `react-hooks/set-state-in-effect`（useEffect の中で同期的に setState）に引っかからない形で書く。useState の遅延初期化・`useSyncExternalStore`・`setTimeout(0)` で避けてきた。警告も残さない。
+- React Compiler は使わない（実験的で、不具合の切り分けが難しくなるため）。
+- hydration のずれに注意する。ブラウザだけの値（`Notification.permission` など）はマウント後に読む（`FcmManager` の `isMounted`）。`<body>` の `suppressHydrationWarning` は、拡張機能が属性を足すための対策。
+- `<Link>` で Card を囲むときは `className="block"` を付ける（インライン要素になり余白が消える）。
+- コメントは日本語。
+
+## 開発の流れ
+
+- ブランチは `develop` で開発し、`develop` から `main` への PR でリリースする。`main` へのマージで Vercel の本番に出る。機能ごとのブランチ（`feat/...`・`chore/...`）を切ったら、`develop` に向けて PR を出す。
+- コミットメッセージは gitmoji の絵文字に日本語を続け、間にスペースを入れない（`✨パートナー連携の設定を実装`、`🐛〜を修正`）。よく使うのは ✨ 機能・🐛 バグ・💄 見た目・🔥 削除・⚡️ 改善・📝 ドキュメント・💬 README・🔐 env。
+- リリースは `npm version` で上げ（コミットは「2.0.2」だけ）、README の「🏷️ リリース」に日付と変更点を足す。SemVer で、大きな機能はメジャーを上げる（パートナー連携で 2.0.0）。
+- README は敬体で書く。
+
+## 環境
+
+- 環境変数は `.env.example` を見る。`NEXT_PUBLIC_FIREBASE_*`（クライアント）、`FIREBASE_CLIENT_EMAIL`・`FIREBASE_PRIVATE_KEY`（Admin SDK。`\n` を改行に置き換えて読む）、`CRON_SECRET`。
+- `NEXT_PUBLIC_FIREBASE_VAPID_KEY` は、Cloud Messaging の「Web プッシュ証明書」の鍵ペアの公開鍵。変えると、今あるトークンはすべて使えなくなる。
+- 新しいドメインでデプロイしたら、Firebase Auth の承認済みドメインに足さないとログインできない。
+- PWA の manifest は `public/manifest.json`。アイコン（`public/icons/icon-192x192.png`・`icon-512x512.png`）がないと、インストールや通知が動かない。
+- `.env.local` と `service-account.json` はコミットしない。
+
+## 残っている TODO
+
+- 通知時刻をユーザーごとに選べるようにする（Vercel Cron の無料枠では足りないので、Cloud Functions への移行などを検討中）。
+- ユーザーが増えたら、cron の全ユーザー読み込みと逐次送信を見直す（Hobby の関数は約 10 秒で切れる）。
+- 招待コードから紛らわしい文字（O・I）を外すか（`app/api/invite/route.ts`）。
