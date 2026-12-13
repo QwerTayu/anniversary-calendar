@@ -43,3 +43,7 @@ next-env.d.ts
 
 # Admin SDK service account keys
 service-account.json
+
+# firebase cli
+firebase-debug.log*
+firestore-debug.log*

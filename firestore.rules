@@ -1,0 +1,47 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ユーザー情報
+    match /users/{userId} {
+      // 読み取り: 自分 or パートナー相手
+      allow read: if request.auth != null && (
+        request.auth.uid == userId ||
+        resource.data.partnerId == request.auth.uid ||            // 相手→自分
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.partnerId == userId // 自分→相手
+      );
+      // それ以外は自分のみ
+      allow create, update, delete: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // 記念日データ
+    match /memories/{memoryId} {
+      allow read: if request.auth != null && (
+          // 1. 自分のデータ
+          request.auth.uid == resource.data.userId 
+          || 
+          // 2. パートナーのデータ かつ 共有設定がON
+          (
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.partnerId == resource.data.userId &&
+            resource.data.isShared == true
+          )
+      );
+
+      // 書き込みは自分のみ
+      allow create: if request.auth != null
+        && request.auth.uid == request.resource.data.userId;
+
+      allow update: if request.auth != null
+        && request.auth.uid == resource.data.userId
+        && request.auth.uid == request.resource.data.userId;
+
+      allow delete: if request.auth != null
+        && request.auth.uid == resource.data.userId;
+    }
+    
+    // invitationsはServer Side(Admin SDK)で操作するため、ルール上はロック推奨
+    match /invitations/{inviteId} {
+      allow read, write: if false; 
+    }
+  }
+}
