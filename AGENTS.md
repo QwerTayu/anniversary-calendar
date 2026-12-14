@@ -35,10 +35,10 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 - `users/{uid}`：`userId`・`displayName`・`email`・`fcmToken`・`partnerId`・`mainMemoryId`・`notifyDaysBefore`（事前通知の日数の配列）・`createdAt`・`updatedAt`。ログイン時に `ensureUserDocument` が作る。
 - `invitations/{code}`：パートナー招待コード（6 文字）。`issuerId`・`expiresAt`（5 分）・`createdAt`。
 - セキュリティルールは `firestore.rules`、インデックスは `firestore.indexes.json` で管理する（2026-12 まではコンソールで直接管理していた）。コンソールでは変えず、ファイルを変えてデプロイする。Admin SDK（cron・API）はルールを通らない。
-  - `users`：読めるのは自分とパートナー。書けるのは自分だけで、`partnerId` はクライアントから変えられない（作るときは空だけ）。消すこともできない。
+  - `users`：読めるのは自分とパートナー（`partnerId` が相互のときだけ）。書けるのは自分だけで、`partnerId` はクライアントから変えられない（作るときは空だけ）。消すこともできない。
     - `partnerId` をクライアントから書けたころは、他人の uid を入れるだけで、招待なしにその人の共有記念日とプロフィールを読めた。
     - 消せたころは、消して作り直すと相手の `partnerId` だけが残った。
-  - `memories`：読めるのは自分のものと、パートナーの `isShared == true` のもの。書けるのは自分のものだけ（create・update では `request.resource.data.userId` も自分であることを求める）。
+  - `memories`：読めるのは自分のものと、パートナー（`partnerId` が相互のときだけ）の `isShared == true` のもの。書けるのは自分のものだけ（create・update では `request.resource.data.userId` も自分であることを求める）。
   - `invitations`：クライアントからは読み書きできない（API だけが使う）。`expiresAt` に TTL を付けてあり、期限が過ぎると自動で消える。
 - 複合インデックス（`userId` + `mmdd` の範囲 + `orderBy`、`isShared` を足した版など）が要る。新しいクエリで `failed-precondition` になったら、`firestore.indexes.json` に足してデプロイする。
 - ルールを変えたら、`tests/firestore.rules.test.mjs` に、拒むべき書き込みと、アプリがふだん行う書き込みの両方のテストを足す。
@@ -85,7 +85,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 ### パートナー連携（v2.0）
 
 - 片方が設定画面で招待コードを発行し（5 分で切れる）、もう片方が入力すると、`accept` がトランザクションで両方の `users.partnerId` を書く。連携済みの人は連携できない。`disconnect` は両方から消す（相手が自分を指していないときは、相手には触らない）。
-- `partnerId` を書けるのは `accept`・`disconnect`（Admin SDK）だけ。2 人の `partnerId` は、いつも相互になっている前提で、ルールの「パートナーなら読める」もこの前提に立っている。
+- `partnerId` を書けるのは `accept`・`disconnect`（Admin SDK）だけ。API は 2 人の `partnerId` を相互に書くが、それだけに頼らず、ルールの「パートナーなら読める」と cron（`lib/partner.ts` の `mutualPartnerOf`）は、相手の `partnerId` も自分を指しているか（相互か）を確かめる。片側だけの `partnerId`（ルールを直す前にクライアントから書けた名残）では、相手のプロフィールも共有記念日も読めず、通知にも入らない。
 - `isShared == true` の記念日だけが、相手のカレンダー・ホーム・通知に出る。相手の記念日は編集できず、共有のトグルも出さない。
 
 ### UI
