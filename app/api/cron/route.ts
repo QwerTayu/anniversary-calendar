@@ -1,7 +1,10 @@
 // app/api/cron/route.ts
 import { NextResponse } from "next/server";
 import { dbAdmin, messagingAdmin } from "@/lib/firebase/admin";
-import { NOTIFY_DAYS_BEFORE_VALUES } from "@/lib/notification";
+import {
+  NOTIFY_DAYS_BEFORE_VALUES,
+  normalizeDaysBefore,
+} from "@/lib/notification";
 
 export const dynamic = "force-dynamic";
 
@@ -91,9 +94,7 @@ export async function GET(request: Request) {
       const uid = userDoc.id;
       const token = userData?.fcmToken as string | undefined;
       const partnerId = userData?.partnerId as string | undefined;
-      const daysBefore = Array.isArray(userData?.notifyDaysBefore)
-        ? (userData.notifyDaysBefore as number[])
-        : [];
+      const daysBefore = normalizeDaysBefore(userData?.notifyDaysBefore);
 
       if (!token) {
         console.log(`❌ No token for user ${uid}`);

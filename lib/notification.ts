@@ -8,3 +8,10 @@ export const NOTIFY_DAYS_BEFORE_OPTIONS = [
 export const NOTIFY_DAYS_BEFORE_VALUES: number[] =
   NOTIFY_DAYS_BEFORE_OPTIONS.map((o) => o.days);
 
+// users.notifyDaysBefore を、選べる値だけ・重複なしにそろえる。
+// ルールはこのフィールドの中身を見ないので、0 や重複や長い配列が入っていても、同じ通知を何通も送らないようにする
+export function normalizeDaysBefore(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  return NOTIFY_DAYS_BEFORE_VALUES.filter((d) => raw.includes(d));
+}
+
