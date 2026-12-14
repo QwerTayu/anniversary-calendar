@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { dbAdmin, messagingAdmin } from "@/lib/firebase/admin";
 import { anniversaryMmdds } from "@/lib/anniversary";
+import { mutualPartnerOf } from "@/lib/partner";
 import {
   NOTIFY_DAYS_BEFORE_VALUES,
   normalizeDaysBefore,
@@ -88,13 +89,17 @@ export async function GET(request: Request) {
     // TODO: 通知対象ユーザーを取得（全ユーザーを読む。規模が大きくなったら絞り込みを検討）
     const usersSnap = await dbAdmin.collection("users").get();
     const link = notificationLink(process.env.VERCEL_PROJECT_PRODUCTION_URL);
+    // partnerId が相互のときだけパートナーとみなす（ルールの「パートナーなら読める」と同じ）
+    const partnerOf = mutualPartnerOf(
+      usersSnap.docs.map((d) => [d.id, d.data()?.partnerId as string | undefined])
+    );
 
     let successCount = 0;
     for (const userDoc of usersSnap.docs) {
       const userData = userDoc.data();
       const uid = userDoc.id;
       const token = userData?.fcmToken as string | undefined;
-      const partnerId = userData?.partnerId as string | undefined;
+      const partnerId = partnerOf.get(uid);
       const daysBefore = normalizeDaysBefore(userData?.notifyDaysBefore);
 
       if (!token) {

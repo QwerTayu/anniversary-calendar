@@ -7,6 +7,7 @@ import {
   clearOneSidedPartners,
   disconnectPartner,
   findOneSidedPartners,
+  mutualPartnerOf,
 } from "../lib/partner.ts";
 
 const projectId = "demo-anniversary-calendar";
@@ -52,6 +53,25 @@ describe("disconnectPartner", () => {
     assert.equal(await partnerOf("mallory"), undefined);
     assert.equal(await partnerOf("bob"), "alice");
     assert.equal(await partnerOf("alice"), "bob");
+  });
+});
+
+describe("mutualPartnerOf（cron がパートナーの共有記念日を通知に入れる相手）", () => {
+  test("相互のときだけ、相手の uid を返す", () => {
+    const partnerOf = mutualPartnerOf([
+      ["alice", "bob"],
+      ["bob", "alice"],
+      ["mallory", "bob"], // 片側だけ（bob は alice と連携している）
+      ["eve", "ghost"], // 相手の users がない
+      ["carol", null],
+      ["dave", undefined],
+    ]);
+    assert.equal(partnerOf.get("alice"), "bob");
+    assert.equal(partnerOf.get("bob"), "alice");
+    assert.equal(partnerOf.get("mallory"), undefined);
+    assert.equal(partnerOf.get("eve"), undefined);
+    assert.equal(partnerOf.get("carol"), undefined);
+    assert.equal(partnerOf.get("dave"), undefined);
   });
 });
 

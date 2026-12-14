@@ -22,6 +22,19 @@ export async function disconnectPartner(db: Firestore, myId: string) {
   });
 }
 
+// uid → パートナーの uid（[uid, partnerId] の一覧から、partnerId が相互のものだけ）。
+// cron は Admin SDK でルールを通らないので、ルールと同じく相互のときだけパートナーの共有記念日を通知に入れる
+export function mutualPartnerOf(
+  users: Iterable<[string, string | null | undefined]>
+): Map<string, string> {
+  const partnerOf = new Map(users);
+  const result = new Map<string, string>();
+  for (const [uid, partnerId] of partnerOf) {
+    if (partnerId && partnerOf.get(partnerId) === uid) result.set(uid, partnerId);
+  }
+  return result;
+}
+
 export type OneSidedPartner = {
   userId: string;
   partnerId: string;
