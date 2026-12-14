@@ -71,7 +71,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 - `users.mainMemoryId` に 1 つだけ持つ。`memories` に `isPinned` を持たせるより「1 人 1 つ」を守りやすいため。
 - 別の記念日と競合したら confirm を出し、キャンセルなら保存しない。
 - 未来の日付はピン留めできない（経過日数がマイナスになるため）。止めているのは、フォームの保存（`MemoryForm`）と、日付のモーダルのピンのボタン（`DayDetailModal`）の 2 か所で、どちらも `lib/date-utils.ts` の `isFutureDate` を使う。ピン留めの入口を足したら、そこでも止める。
-- ヘッダーには、ピン留めした記念日からの日数を「XXX Days Anniversary」と出し、ピン留めがなければ「Anniversary Calendar」と出す。パートナーの共有記念日もピン留めできる（v2.0）。
+- ヘッダーには、ピン留めした記念日の当日を 1st として数えた日数を、「101st Day Anniversary」のように序数で出す（`components/layout/Header.tsx` の `formatOrdinalDay`）。ピン留めがなければ「Anniversary Calendar」と出す。パートナーの共有記念日もピン留めできる（v2.0）。
 
 ### パートナー連携（v2.0）
 
