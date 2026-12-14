@@ -91,13 +91,21 @@ export function useHomeMemories() {
         };
 
         if (partnerId) {
-          unsubPartner = onSnapshot(baseQuery(partnerId, true), (pSnap) => {
-            const partner = pSnap.docs.map((d) => ({
-              id: d.id,
-              ...d.data(),
-            })) as Memory[];
-            compute(partner);
-          });
+          unsubPartner = onSnapshot(
+            baseQuery(partnerId, true),
+            (pSnap) => {
+              const partner = pSnap.docs.map((d) => ({
+                id: d.id,
+                ...d.data(),
+              })) as Memory[];
+              compute(partner);
+            },
+            (error) => {
+              // partnerId が相互でない（片側だけ・相手がいない）とルールが拒む。自分の記念日だけは出す
+              console.error("Partner memories error:", error);
+              compute([]);
+            }
+          );
         } else {
           compute([]);
         }
