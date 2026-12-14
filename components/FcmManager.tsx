@@ -9,7 +9,6 @@ export function FcmManager() {
   const [isMounted, setIsMounted] = useState(false);
 
   const {
-    token,
     notificationPermission,
     requestNotificationPermission,
     isPermissionResolved,
