@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { dbAdmin, authAdmin } from "@/lib/firebase/admin";
-import { FieldValue } from "firebase-admin/firestore";
+import { disconnectPartner } from "@/lib/partner";
 
 // 接続解除API
 export async function POST(request: Request) {
@@ -13,16 +13,7 @@ export async function POST(request: Request) {
     const decodedToken = await authAdmin.verifyIdToken(token);
     const myId = decodedToken.uid;
 
-    await dbAdmin.runTransaction(async (t) => {
-      const meRef = dbAdmin.collection("users").doc(myId);
-      const meDoc = await t.get(meRef);
-      const partnerId = meDoc.data()?.partnerId;
-      t.update(meRef, { partnerId: FieldValue.delete() });
-      if (partnerId) {
-        const partnerRef = dbAdmin.collection("users").doc(partnerId);
-        t.update(partnerRef, { partnerId: FieldValue.delete() });
-      }
-    });
+    await disconnectPartner(dbAdmin, myId);
 
     return NextResponse.json({ success: true });
   } catch (err) {
