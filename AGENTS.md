@@ -8,7 +8,9 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 
 - `npm run dev`・`npm run build`・`npm run lint`。変更したら `npm run build` と `npm run lint` を通す。
   - `npm run build` は、Admin SDK の環境変数（`.env.local`）がないと、`lib/firebase/admin.ts` の初期化で落ちる（`Service account object must contain a string "project_id" property.`）。コードが壊れたのではない。worktree では、元のリポジトリの `.env.local` をコピーしてよい。
-- `npm run test:rules`：Firestore エミュレーターで、セキュリティルール（`tests/firestore.rules.test.mjs`）とパートナー連携の Admin 側の処理（`tests/partner.test.mjs`）をテストする。Java が要る。プロジェクト ID は `demo-` で始まるもので、本番には触れない。アプリのテストはこれだけ。
+- `npm run test:rules`：Firestore エミュレーターを立てて、`tests/*.test.mjs` を 1 つずつ順に動かす。Java が要る。プロジェクト ID は `demo-` で始まるもので、本番には触れない。アプリのテストはこれだけ。
+  - セキュリティルール（`tests/firestore.rules.test.mjs`）、パートナー連携の Admin 側の処理（`tests/partner.test.mjs`）、通知と日付の関数（`tests/notification.test.mjs`・`tests/date-utils.test.mjs`）。
+  - テストから `lib/` の `.ts` を読むので、テストで使う関数は Node の型の除去で読める書き方にする（型の import は `import type`、`@/` の別名を使わない）。
 - `npx firebase deploy --only firestore`：`firestore.rules` と `firestore.indexes.json` を本番に出す。**本番が変わる**ので、打つ前にユーザーに確かめる。
 - `node scripts/check-partners.mjs`：本番の `users` から、`partnerId` が相互になっていないものを探す（読むだけ）。`--fix` を付けると消す。`service-account.json` を読む。
 - `npx tsx scripts/test-send.ts`：全ユーザーの `fcmToken` にテスト通知を送る。ルート直下の `service-account.json` を読む（gitignore 済み）。**本番のユーザーに届く**ので、打つ前にユーザーに確かめる。
@@ -29,7 +31,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
   - `mmdd` は、年を無視して月日で検索するためのフィールド。Timestamp では「どの年でも 12/12」のクエリが書けないため。保存・更新のたびに `eventDate` から計算し直す。
   - 月のデータは `mmdd >= "mm00"` かつ `<= "mm99"` で取る。月末を計算しなくてよく、課金はヒットした件数なので範囲を広げても変わらない（`mm30` で止めると 31 日が漏れる）。
   - `eventDate` は作成日時ではなく、記念日そのものの年月日。
-- `users/{uid}`：`userId`・`displayName`・`email`・`fcmToken`・`partnerId`・`mainMemoryId`・`createdAt`・`updatedAt`。ログイン時に `ensureUserDocument` が作る。
+- `users/{uid}`：`userId`・`displayName`・`email`・`fcmToken`・`partnerId`・`mainMemoryId`・`notifyDaysBefore`（事前通知の日数の配列）・`createdAt`・`updatedAt`。ログイン時に `ensureUserDocument` が作る。
 - `invitations/{code}`：パートナー招待コード（6 文字）。`issuerId`・`expiresAt`（5 分）・`createdAt`。
 - セキュリティルールは `firestore.rules`、インデックスは `firestore.indexes.json` で管理する（2026-12 まではコンソールで直接管理していた）。コンソールでは変えず、ファイルを変えてデプロイする。Admin SDK（cron・API）はルールを通らない。
   - `users`：読めるのは自分とパートナー。書けるのは自分だけで、`partnerId` はクライアントから変えられない（作るときは空だけ）。消すこともできない。
@@ -50,7 +52,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 - **曜日は「今年」のもの。** 年は URL に入れない。年を入れるとブックマークが古くなるし、曜日は今年でしか描かないので `new Date()` で足りる。
 - URL は `/calendar?month=12&date=12-14`。`date` はゼロ埋めしない `M-d`。月の移動は今年の中で回る（12 月の次は 1 月）。ホームのカードからこの URL に飛ぶとモーダルが開く。
 - 日付の計算はタイムゾーンでずれやすい。
-  - Vercel のサーバーは UTC なので、cron は +9 時間して JST の今日の `mmdd` を出す。
+  - cron は UTC の時刻に 9 時間足し、`getUTC*` で JST の今日の `mmdd` を出す。サーバーのタイムゾーンに左右されないので、手元（JST）で動かしても同じ日になる。
   - `new Date("yyyy-MM-dd")` は UTC として読まれる。記念日の保存（`MemoryForm` の `new Date(dateStr)`）がこの形で、`useMemories` はそこからローカル時刻で `mmdd` を出す。JST（UTC より進んでいる）では同じ日になるが、UTC より遅れたタイムゾーンでは前の日になる。JST で使う前提で動いている。
   - ホームの直近の記念日（`hooks/useHomeMemories.ts`）では、残りの日数（`daysLeft`）は次に来る日で数え、表示する年（`nextDate`）は記念日そのものの年にしている。両方に次に来る日の年を使っていたため、年が 1 年後に出るバグを出した（v2.0.2）。`nextDate` の年はわざと記念日の年にしているので、「直さない」。
   - このあたりを触ったら、月末・年末・2/29 で確かめる。
@@ -62,9 +64,14 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 - 通知の許可は、ページを開いたときではなく、ボタン（`FcmManager`・設定画面のスイッチ）を押したときに求める。自動で求めるとブラウザにブロックされやすいため。
 - 設定画面のスイッチの OFF は「サーバーからトークンを消す」こと。ブラウザで一度ブロックした許可はアプリからは戻せない。
 - 当日の通知には、自分の記念日と、パートナーが `isShared` にした記念日をまとめる。
+- 事前通知：設定画面で「前日・3日前・1週間前」を選べる（`users.notifyDaysBefore`、選べる値は `lib/notification.ts`）。記念日通知が OFF のときは選べない（`fcmToken` がないと cron は何も送らない）。
+  - ルールは `notifyDaysBefore` の中身を見ないので、cron は `normalizeDaysBefore` で選べる値だけに絞ってから回す。絞らないと、`[0, 1, 1, 1]` のような配列で同じ通知が何通も届く。
+  - 当日・前日などで別々の通知になり、同じ朝に最大 4 通届く。1 通にまとめる案は `PLAN.md` にある。
+- **バックグラウンドの通知は、SW の SDK が表示する。** `notification` を含むメッセージを受けると、SDK が自分で表示したうえで `onBackgroundMessage` も呼ぶ。`onBackgroundMessage` で `showNotification` すると 2 回届く（過去に起きた）。アイコンや押したときの URL は、cron から `webpush`（`notification.icon`・`fcmOptions.link`）で送る。
+  - `fcmOptions.link` は HTTPS の URL でないといけない。本番のドメイン（`VERCEL_PROJECT_PRODUCTION_URL`）から作り、ないとき（`npm run dev`）は付けない。
 - iOS は、ホーム画面に追加した PWA（iOS 16.4 以上）でしか Web Push を許可できない。
 - FCM は Edge では受け取れなかった。通知の確認は Chrome でする。
-- タブを開いているあいだは SW ではなく `onMessage`（`useFcmToken`）が受け取る。
+- タブを開いているあいだは SW ではなく `onMessage`（`useFcmToken`）が受け取り、SDK は表示しないので自分で出す。Android の Chrome は `new Notification` が使えないので、SW の登録から `showNotification` で出す。Firebase は SW を `/firebase-cloud-messaging-push-scope` に登録するので、`navigator.serviceWorker.ready` は終わらない。この scope を指定して `getRegistration` で探す。
 
 ### ピン留め（代表記念日）
 
@@ -112,6 +119,8 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 - `.env.local` と `service-account.json` はコミットしない。
 
 ## 残っている TODO
+
+あとで検討することの細かい中身は、ルートの `PLAN.md`（gitignore 済み。手元のメモ）に書く。
 
 - 通知時刻をユーザーごとに選べるようにする（Vercel Cron の無料枠では足りないので、Cloud Functions への移行などを検討中）。
 - ユーザーが増えたら、cron の全ユーザー読み込みと逐次送信を見直す（Fluid compute が有効で、Hobby の関数は 300 秒で切れる）。
