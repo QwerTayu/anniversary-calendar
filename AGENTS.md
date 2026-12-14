@@ -52,7 +52,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
   - 平年の 2/29 の曜日は「2/28 の翌日」として出し、`isToday` は常に false にする。`new Date(年, 1, 29)` が 3/1 に繰り越され、3/1 に 2/29 が光るのを防ぐため（`lib/date-utils.ts`）。
   - 2/29 を選んだときは（マス目を押しても URL を通る）、`parseDateParam` が年を 2000（うるう年）として日付を作る（`components/calendar/MonthlyCalendar.tsx`）。平年でも日付を作れるようにするためで、**この `selectedDate` の年は使わない。** 曜日は `weekdayOf`（マス目と見出しで共通）、新しく足す記念日の日付の初期値は `defaultEventDate`（平年の 2/29 はいちばん近い過去のうるう年。2/28 にすると 0228 で保存されるため）を使う（`lib/date-utils.ts`）。
 - **曜日は「今年」のもの。** 年は URL に入れない。年を入れるとブックマークが古くなるし、曜日は今年でしか描かないので `new Date()` で足りる。
-- URL は `/calendar?month=12&date=12-14`。`date` は、カレンダーの中では `M-d`、ホームのカード（`app/page.tsx` の `getCalendarLink`）では `MM-dd` で作る。`parseDateParam` は 1〜2 桁のどちらも受けるので、片方に絞らない。月の移動は今年の中で回る（12 月の次は 1 月）。ホームのカードからこの URL に飛ぶとモーダルが開く。
+- URL は `/calendar?month=12&date=12-14`。`date` は、カレンダーの中では `M-d`、ホームのカードでは `MM-dd` で作る（`lib/anniversary.ts` の `calendarLinkForMmdd`）。ホームのカードの URL は、今日の日付ではなく記念日の `mmdd` から作る（平年の 3/1 に「今日」に出る 2/29 の記念日を押したとき、2/29 のモーダルを開くため）。`parseDateParam` は 1〜2 桁のどちらも受けるので、片方に絞らない。月の移動は今年の中で回る（12 月の次は 1 月）。ホームのカードからこの URL に飛ぶとモーダルが開く。
 - 日付の計算はタイムゾーンでずれやすい。
   - cron は UTC の時刻に 9 時間足し、`getUTC*` で JST の今日の `mmdd` を出す。サーバーのタイムゾーンに左右されないので、手元（JST）で動かしても同じ日になる。
   - `new Date("yyyy-MM-dd")` は UTC として読まれる。記念日の保存（`MemoryForm` の `new Date(dateStr)`）がこの形で、`useMemories` はそこからローカル時刻で `mmdd` を出す。JST（UTC より進んでいる）では同じ日になるが、UTC より遅れたタイムゾーンでは前の日になる。JST で使う前提で動いている。
