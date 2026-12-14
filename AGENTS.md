@@ -18,7 +18,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 
 - `app/page.tsx`：ホーム（今日の記念日と、明日以降の直近の記念日）。`app/calendar`：月カレンダー。`app/settings`：通知とパートナー連携。下部ナビで切り替える。
 - `app/api/cron`：Vercel Cron（`vercel.json`、`0 0 * * *` = 9 時台 JST）から呼ばれ、通知を送る。
-- `app/api/invite`・`accept`・`disconnect`：パートナー連携。Admin SDK で両方の `users` を書き換えるので API にしている。解除の処理は `lib/partner.ts`（Firestore を引数で受け取り、エミュレーターでテストする）。
+- `app/api/invite`・`accept`・`disconnect`：パートナー連携。`invite` はクライアントから触れない `invitations` を書き、`accept`・`disconnect` は両方の `users` の `partnerId` を書くので、Admin SDK の API にしている。解除の処理は `lib/partner.ts`（Firestore を引数で受け取り、エミュレーターでテストする）。
 - `hooks/`：Firestore の購読（`useMemories`・`useHomeMemories`）、認証（`useAuth`）、通知の許可とトークン（`useFcmToken`）。
 - `lib/firebase/client.ts`（ブラウザ）と `lib/firebase/admin.ts`（サーバー専用、`server-only`）。
 - `public/firebase-messaging-sw.js`：FCM の Service Worker。Next のビルドに入らず `process.env` が使えないので、firebaseConfig を直接書いている。Firebase の apiKey は公開してよい値で、守りはセキュリティルールが受け持つ。このファイルは gitignore しない（本番から SW が消える）。
