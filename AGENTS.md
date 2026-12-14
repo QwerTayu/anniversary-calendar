@@ -14,7 +14,8 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 - `npx firebase deploy --only firestore`：`firestore.rules` と `firestore.indexes.json` を本番に出す。**本番が変わる**ので、打つ前にユーザーに確かめる。
 - `node scripts/check-partners.mjs`：本番の `users` から、`partnerId` が相互になっていないものを探す（読むだけ）。`--fix` を付けると消す。`service-account.json` を読む。
 - `npx tsx scripts/test-send.ts`：全ユーザーの `fcmToken` にテスト通知を送る。ルート直下の `service-account.json` を読む（gitignore 済み）。**本番のユーザーに届く**ので、打つ前にユーザーに確かめる。
-- `/api/cron` は production 以外では `CRON_SECRET` を確かめないので、`npm run dev` 中に開けば手動で通知処理を動かせる。
+- `npm run dev` も本番の Firebase（Firestore・Auth・FCM）につながる。開発用のプロジェクトはなく、Admin SDK をエミュレーターにつなぐ処理もない。画面で記念日を足す・連携を解除するなどの操作は、本番のデータを書き換える。
+- `/api/cron` は `NODE_ENV` が production でないとき（`npm run dev`）は `CRON_SECRET` を確かめない。そのため dev 中に開くと、認証なしで本番の `users`・`memories` を読み、**本番のユーザーに本物の通知が届く**。打つ前にユーザーに確かめる。
 
 ## 構成
 
