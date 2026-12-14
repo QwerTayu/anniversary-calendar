@@ -1,4 +1,5 @@
 // Firestore のセキュリティルールのテスト。`npm run test:rules` でエミュレーターを立てて動かす
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, beforeEach, describe, test } from "node:test";
 import {
@@ -7,13 +8,18 @@ import {
   initializeTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import {
+  collection,
   deleteDoc,
   deleteField,
   doc,
   getDoc,
+  getDocs,
+  orderBy,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from "firebase/firestore";
 
 let testEnv;
@@ -79,6 +85,44 @@ describe("パートナーの共有", () => {
     const db = dbAs("carol");
     await assertFails(getDoc(doc(db, "memories/bobShared")));
     await assertFails(getDoc(doc(db, "users/bob")));
+  });
+});
+
+// useMemories がパートナーの共有記念日を月ごとに取るクエリと同じ形
+const partnerMonthQuery = (db, partnerId) =>
+  query(
+    collection(db, "memories"),
+    where("userId", "==", partnerId),
+    where("isShared", "==", true),
+    where("mmdd", ">=", "1200"),
+    where("mmdd", "<=", "1299"),
+    orderBy("mmdd", "asc")
+  );
+
+describe("partnerId が片側だけのとき（ルールを直す前に書けた名残）は、相手のものを読めない", () => {
+  // mallory は自分の partnerId に bob を書いたが、bob は alice と連携している
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "users/mallory"), {
+        userId: "mallory",
+        partnerId: "bob",
+      });
+    });
+  });
+
+  test("相手の共有記念日を読めない", async () => {
+    const db = dbAs("mallory");
+    await assertFails(getDoc(doc(db, "memories/bobShared")));
+    await assertFails(getDocs(partnerMonthQuery(db, "bob")));
+  });
+
+  test("相手のプロフィール（メールアドレスなど）を読めない", async () => {
+    await assertFails(getDoc(doc(dbAs("mallory"), "users/bob")));
+  });
+
+  test("相互のパートナーは、アプリと同じクエリで共有記念日を読める", async () => {
+    const snap = await assertSucceeds(getDocs(partnerMonthQuery(dbAs("alice"), "bob")));
+    assert.deepEqual(snap.docs.map((d) => d.id), ["bobShared"]);
   });
 });
 
