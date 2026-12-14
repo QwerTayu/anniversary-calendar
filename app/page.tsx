@@ -11,6 +11,7 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useHomeMemories } from "@/hooks/useHomeMemories";
+import { calendarLinkForMmdd } from "@/lib/anniversary";
 import { useAuth } from "@/hooks/useAuth";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -34,16 +35,6 @@ export default function HomePage() {
       </div>
     );
   }
-
-  // 今日の日付データ
-  const todayDate = new Date();
-
-  // 遷移先URLを作成するヘルパー関数
-  const getCalendarLink = (targetDate: Date) => {
-    const m = targetDate.getMonth() + 1;
-    const dateStr = format(targetDate, "MM-dd");
-    return `/calendar?month=${m}&date=${dateStr}`;
-  };
 
   return (
     <div className="p-4 space-y-8 max-w-md mx-auto">
@@ -76,7 +67,7 @@ export default function HomePage() {
             {todayMemories.map((memory) => (
               <Link 
                 key={memory.id} 
-                href={getCalendarLink(todayDate)}
+                href={calendarLinkForMmdd(memory.mmdd)}
                 className="block" 
               >
                 <Card className="overflow-hidden hover:bg-accent/50 transition-colors">
@@ -140,7 +131,7 @@ export default function HomePage() {
             upcomingMemories.map(({ memory, daysLeft, nextDate }) => (
             <Link 
               key={memory.id}
-              href={getCalendarLink(nextDate)}
+              href={calendarLinkForMmdd(memory.mmdd)}
               className="block"
             >
               <Card className="overflow-hidden hover:bg-accent/50 transition-colors">
