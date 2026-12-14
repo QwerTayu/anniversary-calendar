@@ -26,3 +26,15 @@ const messaging = firebase.messaging();
 messaging.onBackgroundMessage((payload) => {
   console.log('[firebase-messaging-sw.js] Received background message ', payload);
 });
+
+// 通知を押したとき。FCM の通知（data.FCM_MSG あり）は SDK が fcmOptions.link を開くので任せる。
+// アプリを開いているときに useFcmToken が自分で出した通知は SDK が無視するので、ここでアプリを前に出すか開く
+self.addEventListener('notificationclick', (event) => {
+  if (event.notification.data && event.notification.data.FCM_MSG) return;
+  event.notification.close();
+  event.waitUntil(
+    clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((windows) => (windows.length > 0 ? windows[0].focus() : clients.openWindow('/')))
+  );
+});
