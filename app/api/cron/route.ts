@@ -4,6 +4,7 @@ import { dbAdmin, messagingAdmin } from "@/lib/firebase/admin";
 import {
   NOTIFY_DAYS_BEFORE_VALUES,
   normalizeDaysBefore,
+  notificationLink,
 } from "@/lib/notification";
 
 export const dynamic = "force-dynamic";
@@ -87,6 +88,7 @@ export async function GET(request: Request) {
 
     // TODO: 通知対象ユーザーを取得（全ユーザーを読む。規模が大きくなったら絞り込みを検討）
     const usersSnap = await dbAdmin.collection("users").get();
+    const link = notificationLink(process.env.VERCEL_PROJECT_PRODUCTION_URL);
 
     let successCount = 0;
     for (const userDoc of usersSnap.docs) {
@@ -115,9 +117,10 @@ export async function GET(request: Request) {
 
         const message = {
           notification: buildNotification(offset, titles),
-          // バックグラウンドでは SW の SDK がこの内容で表示する
+          // バックグラウンドでは SW の SDK がこの内容で表示し、押されたら link を開く
           webpush: {
             notification: { icon: "/icons/icon-192x192.png" },
+            ...(link ? { fcmOptions: { link } } : {}),
           },
           token,
         };

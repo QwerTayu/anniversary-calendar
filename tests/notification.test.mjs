@@ -1,7 +1,21 @@
 // lib/notification.ts のテスト。`npm run test:rules` で、ほかのテストと一緒に動く
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { normalizeDaysBefore } from "../lib/notification.ts";
+import { normalizeDaysBefore, notificationLink } from "../lib/notification.ts";
+
+describe("notificationLink", () => {
+  test("本番のドメインから HTTPS の URL を作る（FCM は HTTPS しか受け付けない）", () => {
+    assert.equal(
+      notificationLink("anniversary-calendar.vercel.app"),
+      "https://anniversary-calendar.vercel.app/"
+    );
+  });
+
+  test("本番のドメインがないとき（npm run dev など）は付けない", () => {
+    assert.equal(notificationLink(undefined), undefined);
+    assert.equal(notificationLink(""), undefined);
+  });
+});
 
 describe("normalizeDaysBefore", () => {
   test("選べる値（1・3・7）はそのまま、小さい順に返す", () => {
