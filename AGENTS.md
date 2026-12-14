@@ -51,7 +51,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 - URL は `/calendar?month=12&date=12-14`。`date` はゼロ埋めしない `M-d`。月の移動は今年の中で回る（12 月の次は 1 月）。ホームのカードからこの URL に飛ぶとモーダルが開く。
 - 日付の計算はタイムゾーンでずれやすい。
   - Vercel のサーバーは UTC なので、cron は +9 時間して JST の今日の `mmdd` を出す。
-  - `new Date("yyyy-MM-dd")` は UTC として読まれる。
+  - `new Date("yyyy-MM-dd")` は UTC として読まれる。記念日の保存（`MemoryForm` の `new Date(dateStr)`）がこの形で、`useMemories` はそこからローカル時刻で `mmdd` を出す。JST（UTC より進んでいる）では同じ日になるが、UTC より遅れたタイムゾーンでは前の日になる。JST で使う前提で動いている。
   - ホームの直近の記念日（`hooks/useHomeMemories.ts`）では、残りの日数（`daysLeft`）は次に来る日で数え、表示する年（`nextDate`）は記念日そのものの年にしている。両方に次に来る日の年を使っていたため、年が 1 年後に出るバグを出した（v2.0.2）。`nextDate` の年はわざと記念日の年にしているので、「直さない」。
   - このあたりを触ったら、月末・年末・2/29 で確かめる。
 
