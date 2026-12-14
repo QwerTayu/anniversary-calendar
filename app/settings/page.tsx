@@ -306,7 +306,9 @@ export default function SettingsPage() {
             <div className="space-y-0.5">
               <p className="text-base font-medium">事前通知</p>
               <p className="text-xs text-muted-foreground">
-                当日に加えて、選んだタイミングでもお知らせします
+                {isNotifEnabled
+                  ? "当日に加えて、選んだタイミングでもお知らせします"
+                  : "記念日通知をONにすると使えます"}
               </p>
             </div>
             {NOTIFY_DAYS_BEFORE_OPTIONS.map(({ days, label }) => (
@@ -320,7 +322,8 @@ export default function SettingsPage() {
                   onCheckedChange={(checked) =>
                     handleDaysBeforeToggle(days, checked)
                   }
-                  disabled={isSettingsLoading}
+                  // 記念日通知が OFF（fcmToken がない）だと、cron は事前通知も送らない
+                  disabled={isSettingsLoading || !isNotifEnabled}
                 />
               </div>
             ))}
