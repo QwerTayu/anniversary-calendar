@@ -47,3 +47,6 @@ service-account.json
 # firebase cli
 firebase-debug.log*
 firestore-debug.log*
+
+# 手元の作業メモ
+PLAN.md
