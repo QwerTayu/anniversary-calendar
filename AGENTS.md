@@ -67,7 +67,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 - 当日の通知には、自分の記念日と、パートナーが `isShared` にした記念日をまとめる。
 - 事前通知：設定画面で「前日・3日前・1週間前」を選べる（`users.notifyDaysBefore`、選べる値は `lib/notification.ts`）。記念日通知が OFF のときは選べない（`fcmToken` がないと cron は何も送らない）。
   - ルールは `notifyDaysBefore` の中身を見ないので、cron は `normalizeDaysBefore` で選べる値だけに絞ってから回す。絞らないと、`[0, 1, 1, 1]` のような配列で同じ通知が何通も届く。
-  - 当日・前日などで別々の通知になり、同じ朝に最大 4 通届く。1 通にまとめる案は `PLAN.md` にある。
+  - 当日・前日などで別々の通知になり、同じ朝に最大 4 通届く。1 通にまとめる案は `PLAN.md`（`/Users/icoca/Documents/personal/anniversary-calendar/PLAN.md`）にある。
 - **バックグラウンドの通知は、SW の SDK が表示する。** `notification` を含むメッセージを受けると、SDK が自分で表示したうえで `onBackgroundMessage` も呼ぶ。`onBackgroundMessage` で `showNotification` すると 2 回届く（過去に起きた）。アイコンや押したときの URL は、cron から `webpush`（`notification.icon`・`fcmOptions.link`）で送る。
   - `fcmOptions.link` は HTTPS の URL でないといけない。本番のドメイン（`VERCEL_PROJECT_PRODUCTION_URL`）から作り、ないとき（`npm run dev`）は付けない。
 - iOS は、ホーム画面に追加した PWA（iOS 16.4 以上）でしか Web Push を許可できない。
@@ -121,7 +121,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 
 ## 残っている TODO
 
-あとで検討することの細かい中身は、ルートの `PLAN.md`（gitignore 済み。手元のメモ）に書く。
+あとで検討することの細かい中身は、元のリポジトリのルートの `PLAN.md`（`/Users/icoca/Documents/personal/anniversary-calendar/PLAN.md`。gitignore 済みの手元のメモ）に書く。worktree には写らないので、worktree で作業しているときも、このパスを読み、このパスに書く（worktree に `PLAN.md` を作らない）。
 
 - 通知時刻をユーザーごとに選べるようにする（Vercel Cron の無料枠では足りないので、Cloud Functions への移行などを検討中）。
 - ユーザーが増えたら、cron の全ユーザー読み込みと逐次送信を見直す（Fluid compute が有効で、Hobby の関数は 300 秒で切れる）。
