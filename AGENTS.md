@@ -114,5 +114,5 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 ## 残っている TODO
 
 - 通知時刻をユーザーごとに選べるようにする（Vercel Cron の無料枠では足りないので、Cloud Functions への移行などを検討中）。
-- ユーザーが増えたら、cron の全ユーザー読み込みと逐次送信を見直す（Hobby の関数は約 10 秒で切れる）。
+- ユーザーが増えたら、cron の全ユーザー読み込みと逐次送信を見直す（Fluid compute が有効で、Hobby の関数は 300 秒で切れる）。
 - 招待コードから紛らわしい文字（O・I）を外すか（`app/api/invite/route.ts`）。
