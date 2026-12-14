@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Memory } from "@/types";
 import { getMainMemoryId } from "@/lib/firebase/user";
 import { auth } from "@/lib/firebase/client";
+import { isFutureDate } from "@/lib/date-utils";
 
 interface Props {
   initialDate: Date;
@@ -70,10 +71,8 @@ export function MemoryForm({
     // dateStr (yyyy-mm-dd) をローカルタイムの0時0分として解釈して比較
     const [y, m, d] = dateStr.split("-").map(Number);
     const inputDate = new Date(y, m - 1, d); // 選択された日付
-    const today = new Date();
-    today.setHours(0, 0, 0, 0); // 今日の0時0分
 
-    if (isPinned && inputDate > today) {
+    if (isPinned && isFutureDate(inputDate)) {
       alert(
         "未来の日付はホーム画面にピン留めできません。\nピン留めを外すか、過去の日付を選択してください。"
       );
