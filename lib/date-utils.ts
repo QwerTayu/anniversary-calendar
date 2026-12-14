@@ -1,5 +1,13 @@
-import { getDay, getDate, getMonth, isSameDay } from "date-fns";
-import { CalendarDay } from "@/types";
+import { getDay, getDate, getMonth, isSameDay, startOfDay } from "date-fns";
+import type { CalendarDay } from "@/types";
+
+/**
+ * 日付が今日より後か（時刻は見ない）。未来の記念日はピン留めしない
+ * （ヘッダーの経過日数がマイナスになるため）
+ */
+export function isFutureDate(date: Date, now: Date = new Date()): boolean {
+  return startOfDay(date) > startOfDay(now);
+}
 
 /**
  * 指定された月の日付リストを生成する

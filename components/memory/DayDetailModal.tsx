@@ -25,6 +25,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Memory } from "@/types";
 import { MemoryForm } from "./MemoryForm";
+import { isFutureDate } from "@/lib/date-utils";
 
 interface Props {
   isOpen: boolean;
@@ -191,6 +192,16 @@ export function DayDetailModal({
                                   className="h-8 w-8 text-muted-foreground hover:text-primary"
                                   onClick={async () => {
                                     if (!onTogglePin) return;
+                                    // フォームの保存と同じく、未来の記念日はピン留めしない
+                                    if (
+                                      !isPinnedCurrent &&
+                                      isFutureDate(memory.eventDate.toDate())
+                                    ) {
+                                      alert(
+                                        "未来の日付はホーム画面にピン留めできません。"
+                                      );
+                                      return;
+                                    }
                                     if (
                                       !isPinnedCurrent &&
                                       pinnedMemoryId &&
