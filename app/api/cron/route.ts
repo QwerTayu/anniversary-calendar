@@ -1,6 +1,7 @@
 // app/api/cron/route.ts
 import { NextResponse } from "next/server";
 import { dbAdmin, messagingAdmin } from "@/lib/firebase/admin";
+import { anniversaryMmdds } from "@/lib/anniversary";
 import {
   NOTIFY_DAYS_BEFORE_VALUES,
   normalizeDaysBefore,
@@ -11,17 +12,15 @@ export const dynamic = "force-dynamic";
 
 type MemorySummary = { title: string; isShared: boolean };
 
-// JST の今日から offset 日後の mmdd を返す。平年の 2/28 には 2/29 も含める
+// JST の今日から offset 日後に祝う記念日の mmdd を返す（平年の 3/1 には 2/29 も含める）
 function targetMmdds(offset: number): string[] {
   const jst = new Date(Date.now() + 9 * 60 * 60 * 1000);
   jst.setUTCDate(jst.getUTCDate() + offset);
-  const mm = (jst.getUTCMonth() + 1).toString().padStart(2, "0");
-  const dd = jst.getUTCDate().toString().padStart(2, "0");
-  const mmdd = `${mm}${dd}`;
-
-  const year = jst.getUTCFullYear();
-  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-  return mmdd === "0228" && !isLeap ? [mmdd, "0229"] : [mmdd];
+  return anniversaryMmdds(
+    jst.getUTCFullYear(),
+    jst.getUTCMonth() + 1,
+    jst.getUTCDate()
+  );
 }
 
 function buildNotification(offset: number, titles: string[]) {
