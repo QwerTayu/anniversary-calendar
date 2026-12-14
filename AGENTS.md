@@ -49,7 +49,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 
 - **2/29 は平年でも表示・編集できる。** 万年カレンダーなので、1 年に存在しうる日はすべて出す。
   - 平年の 2/29 の曜日は「2/28 の翌日」として出し、`isToday` は常に false にする。`new Date(年, 1, 29)` が 3/1 に繰り越され、3/1 に 2/29 が光るのを防ぐため（`lib/date-utils.ts`）。
-  - URL で 2/29 を開くときだけ、年を 2000（うるう年）として扱う（`components/calendar/MonthlyCalendar.tsx`）。
+  - 2/29 を選んだときは（マス目を押しても URL を通る）、`parseDateParam` が年を 2000（うるう年）として日付を作る（`components/calendar/MonthlyCalendar.tsx`）。平年でも日付を作れるようにするためで、**この `selectedDate` の年は使わない。** 曜日は `weekdayOf`（マス目と見出しで共通）、新しく足す記念日の日付の初期値は `defaultEventDate`（平年の 2/29 はいちばん近い過去のうるう年。2/28 にすると 0228 で保存されるため）を使う（`lib/date-utils.ts`）。
 - **曜日は「今年」のもの。** 年は URL に入れない。年を入れるとブックマークが古くなるし、曜日は今年でしか描かないので `new Date()` で足りる。
 - URL は `/calendar?month=12&date=12-14`。`date` は、カレンダーの中では `M-d`、ホームのカード（`app/page.tsx` の `getCalendarLink`）では `MM-dd` で作る。`parseDateParam` は 1〜2 桁のどちらも受けるので、片方に絞らない。月の移動は今年の中で回る（12 月の次は 1 月）。ホームのカードからこの URL に飛ぶとモーダルが開く。
 - 日付の計算はタイムゾーンでずれやすい。
