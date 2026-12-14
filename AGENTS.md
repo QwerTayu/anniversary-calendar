@@ -1,6 +1,6 @@
 # Anniversary Calendar
 
-記念日を年をまたいで振り返る「万年カレンダー」の PWA。カレンダーは 1/1〜12/31 の 366 日（2/29 を常に含む）だけで、年は持たない。日付をタップすると、過去の年の同じ月日の記念日がまとめて見える。毎朝 9:00（JST）に当日の記念日をプッシュ通知する。
+記念日を年をまたいで振り返る「万年カレンダー」の PWA。カレンダーは 1/1〜12/31 の 366 日（2/29 を常に含む）だけで、年は持たない。日付をタップすると、過去の年の同じ月日の記念日がまとめて見える。毎朝 9 時台（JST）に当日の記念日をプッシュ通知する。
 
 Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Firebase（Auth・Firestore・Cloud Messaging）。Vercel（Hobby）と Firebase（Spark）の無料枠で動かす。
 
@@ -17,7 +17,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 ## 構成
 
 - `app/page.tsx`：ホーム（今日の記念日と、明日以降の直近の記念日）。`app/calendar`：月カレンダー。`app/settings`：通知とパートナー連携。下部ナビで切り替える。
-- `app/api/cron`：Vercel Cron（`vercel.json`、`0 0 * * *` = 9:00 JST）から呼ばれ、通知を送る。
+- `app/api/cron`：Vercel Cron（`vercel.json`、`0 0 * * *` = 9 時台 JST）から呼ばれ、通知を送る。
 - `app/api/invite`・`accept`・`disconnect`：パートナー連携。Admin SDK で両方の `users` を書き換えるので API にしている。解除の処理は `lib/partner.ts`（Firestore を引数で受け取り、エミュレーターでテストする）。
 - `hooks/`：Firestore の購読（`useMemories`・`useHomeMemories`）、認証（`useAuth`）、通知の許可とトークン（`useFcmToken`）。
 - `lib/firebase/client.ts`（ブラウザ）と `lib/firebase/admin.ts`（サーバー専用、`server-only`）。
@@ -57,7 +57,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 
 ### 通知
 
-- 通知は毎朝 9:00 JST の 1 回だけ。Hobby の Vercel Cron は 1 ジョブ・1 日 1 回までなので、ユーザーごとの時刻指定は無料枠ではできない（将来の TODO）。
+- 通知は毎朝 1 回だけ。Hobby の Vercel Cron は 1 日 1 回までで、時刻は 1 時間の幅でずれる（`0 0 * * *` は 9:00〜9:59 JST のどこかで動く）。9:00 ちょうどに届かないのはバグではない。ユーザーごとの時刻指定は無料枠ではできない（将来の TODO）。
 - **FCM トークンは 1 人 1 つ**（`users.fcmToken`）。別の端末で ON にすると上書きされ、前の端末には届かなくなる。これは仕様なので、複数端末対応に変えない。
 - 通知の許可は、ページを開いたときではなく、ボタン（`FcmManager`・設定画面のスイッチ）を押したときに求める。自動で求めるとブラウザにブロックされやすいため。
 - 設定画面のスイッチの OFF は「サーバーからトークンを消す」こと。ブラウザで一度ブロックした許可はアプリからは戻せない。
