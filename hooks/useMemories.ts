@@ -107,13 +107,21 @@ export function useMemories(month: number) {
         };
 
         if (partnerQuery) {
-          unsubPartner = onSnapshot(partnerQuery, (pSnap) => {
-            const partner = pSnap.docs.map((d) => ({
-              id: d.id,
-              ...d.data(),
-            })) as Memory[];
-            mergeAndSet(partner);
-          });
+          unsubPartner = onSnapshot(
+            partnerQuery,
+            (pSnap) => {
+              const partner = pSnap.docs.map((d) => ({
+                id: d.id,
+                ...d.data(),
+              })) as Memory[];
+              mergeAndSet(partner);
+            },
+            (error) => {
+              // partnerId が相互でない（片側だけ・相手がいない）とルールが拒む。自分の記念日だけは出す
+              console.error("Partner memories error:", error);
+              mergeAndSet([]);
+            }
+          );
         } else {
           mergeAndSet([]);
         }

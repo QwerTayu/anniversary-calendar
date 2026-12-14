@@ -10,6 +10,7 @@ import {
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "./useAuth";
 import { Memory } from "@/types";
+import { anniversaryMmdds } from "@/lib/anniversary";
 
 export function useHomeMemories() {
   const { user } = useAuth();
@@ -47,13 +48,16 @@ export function useHomeMemories() {
           ...d.data(),
         })) as Memory[];
         const now = new Date();
-        const currentMmdd = `${(now.getMonth() + 1)
-          .toString()
-          .padStart(2, "0")}${now.getDate().toString().padStart(2, "0")}`;
+        // 今日祝う記念日の mmdd（平年の 3/1 には 2/29 も含める。通知の cron と同じ決まり）
+        const todayMmdds = anniversaryMmdds(
+          now.getFullYear(),
+          now.getMonth() + 1,
+          now.getDate()
+        );
 
         const compute = (partner: Memory[] = []) => {
           const all = [...mine, ...partner];
-          const todays = all.filter((m) => m.mmdd === currentMmdd);
+          const todays = all.filter((m) => todayMmdds.includes(m.mmdd));
           setTodayMemories(todays);
 
           const upcoming = all
@@ -87,13 +91,21 @@ export function useHomeMemories() {
         };
 
         if (partnerId) {
-          unsubPartner = onSnapshot(baseQuery(partnerId, true), (pSnap) => {
-            const partner = pSnap.docs.map((d) => ({
-              id: d.id,
-              ...d.data(),
-            })) as Memory[];
-            compute(partner);
-          });
+          unsubPartner = onSnapshot(
+            baseQuery(partnerId, true),
+            (pSnap) => {
+              const partner = pSnap.docs.map((d) => ({
+                id: d.id,
+                ...d.data(),
+              })) as Memory[];
+              compute(partner);
+            },
+            (error) => {
+              // partnerId が相互でない（片側だけ・相手がいない）とルールが拒む。自分の記念日だけは出す
+              console.error("Partner memories error:", error);
+              compute([]);
+            }
+          );
         } else {
           compute([]);
         }

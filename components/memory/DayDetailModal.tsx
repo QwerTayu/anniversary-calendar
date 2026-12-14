@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { format } from "date-fns";
-import { ja } from "date-fns/locale";
 import {
   Trash2,
   Pencil,
@@ -25,6 +24,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Memory } from "@/types";
 import { MemoryForm } from "./MemoryForm";
+import {
+  WEEKDAYS_JA,
+  defaultEventDate,
+  isFutureDate,
+  weekdayOf,
+} from "@/lib/date-utils";
 
 interface Props {
   isOpen: boolean;
@@ -106,8 +111,12 @@ export function DayDetailModal({
     setEditingMemory(null);
   };
 
-  // 表示用の日付文字列 (例: 12月12日 (金))
-  const dateLabel = format(selectedDate, "M月d日 (EEEEE)", { locale: ja });
+  // 表示用の日付文字列 (例: 12月12日 (金))。曜日はカレンダーのマス目と同じく今年のもの。
+  // selectedDate は、URL で 2/29 を開くと 2000 年になるので、年は使わない
+  const selectedMonth = selectedDate.getMonth() + 1;
+  const selectedDay = selectedDate.getDate();
+  const weekday = weekdayOf(new Date().getFullYear(), selectedMonth, selectedDay);
+  const dateLabel = `${selectedMonth}月${selectedDay}日 (${WEEKDAYS_JA[weekday]})`;
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
@@ -132,7 +141,7 @@ export function DayDetailModal({
         <div className="flex-1 overflow-hidden">
           {mode === "form" ? (
             <MemoryForm
-              initialDate={selectedDate}
+              initialDate={defaultEventDate(selectedMonth, selectedDay)}
               initialData={editingMemory || undefined}
               isPartnerMemory={
                 editingMemory ? editingMemory.userId !== currentUserId : false
@@ -191,6 +200,16 @@ export function DayDetailModal({
                                   className="h-8 w-8 text-muted-foreground hover:text-primary"
                                   onClick={async () => {
                                     if (!onTogglePin) return;
+                                    // フォームの保存と同じく、未来の記念日はピン留めしない
+                                    if (
+                                      !isPinnedCurrent &&
+                                      isFutureDate(memory.eventDate.toDate())
+                                    ) {
+                                      alert(
+                                        "未来の日付はホーム画面にピン留めできません。"
+                                      );
+                                      return;
+                                    }
                                     if (
                                       !isPinnedCurrent &&
                                       pinnedMemoryId &&

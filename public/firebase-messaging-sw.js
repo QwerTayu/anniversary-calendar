@@ -21,14 +21,20 @@ firebase.initializeApp(firebaseConfig);
 const messaging = firebase.messaging();
 
 // バックグラウンド通知のハンドリング
+// notification を含むメッセージは SDK が自動で表示するので、ここで showNotification すると二重に届く。
+// アイコンは cron 側で webpush.notification.icon として送る
 messaging.onBackgroundMessage((payload) => {
   console.log('[firebase-messaging-sw.js] Received background message ', payload);
-  
-  const notificationTitle = payload.notification.title;
-  const notificationOptions = {
-    body: payload.notification.body,
-    icon: '/icons/icon-192x192.png' // アイコン画像へのパス
-  };
+});
 
-  self.registration.showNotification(notificationTitle, notificationOptions);
+// 通知を押したとき。FCM の通知（data.FCM_MSG あり）は SDK が fcmOptions.link を開くので任せる。
+// アプリを開いているときに useFcmToken が自分で出した通知は SDK が無視するので、ここでアプリを前に出すか開く
+self.addEventListener('notificationclick', (event) => {
+  if (event.notification.data && event.notification.data.FCM_MSG) return;
+  event.notification.close();
+  event.waitUntil(
+    clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((windows) => (windows.length > 0 ? windows[0].focus() : clients.openWindow('/')))
+  );
 });

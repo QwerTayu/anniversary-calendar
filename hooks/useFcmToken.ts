@@ -40,6 +40,25 @@ const subscribeToPermission = (callback: () => void) => {
   };
 };
 
+// Firebase が firebase-messaging-sw.js を登録する scope（SDK の DEFAULT_SW_SCOPE）
+const FCM_SW_SCOPE = "/firebase-cloud-messaging-push-scope";
+
+// アプリを開いているときの通知を出す。Android の Chrome は new Notification が使えない（Illegal constructor）ので、
+// SW の登録から出す。SW はページ（/）の scope にないので、navigator.serviceWorker.ready は終わらない。scope を指定して探す
+const showForegroundNotification = async (
+  title: string,
+  options: NotificationOptions
+) => {
+  const registration = await navigator.serviceWorker.getRegistration(
+    FCM_SW_SCOPE
+  );
+  if (registration) {
+    await registration.showNotification(title, options);
+  } else {
+    new Notification(title, options);
+  }
+};
+
 const getClientPermissionSnapshot = (): NotificationPermission =>
   canUseNotifications() ? Notification.permission : "default";
 
@@ -129,12 +148,14 @@ export function useFcmToken() {
       const unsubscribe = onMessage(messaging, (payload) => {
         console.log("🌟 フォアグラウンドで通知を受信しました:", payload);
 
-        // ブラウザ標準の通知を無理やり出す
+        // フォアグラウンドでは SDK が表示しないので、自分で出す
         if (Notification.permission === "granted") {
-          new Notification(payload.notification?.title || "通知", {
+          showForegroundNotification(payload.notification?.title || "通知", {
             body: payload.notification?.body,
             icon: "/icons/icon-192x192.png",
-          });
+          }).catch((error) =>
+            console.error("Foreground notification error:", error)
+          );
         }
       });
 

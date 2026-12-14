@@ -1,0 +1,55 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ユーザー情報
+    match /users/{userId} {
+      // 読み取り: 自分 or パートナー。パートナーは相互（相手→自分 かつ 自分→相手）のときだけ。
+      // 片側だけの partnerId（ルールを直す前にクライアントから書けた名残）で読めないようにする
+      allow read: if request.auth != null && (
+        request.auth.uid == userId ||
+        (resource.data.partnerId == request.auth.uid &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.partnerId == userId)
+      );
+      // 書き込みは自分のみ。partnerId は /api/accept・/api/disconnect（Admin SDK）だけが書く。
+      // クライアントから書けると、他人の uid を入れて招待なしにその人の共有記念日とプロフィールを読めてしまう
+      allow create: if request.auth != null && request.auth.uid == userId
+        && request.resource.data.get('partnerId', null) == null;
+      allow update: if request.auth != null && request.auth.uid == userId
+        && request.resource.data.get('partnerId', null) == resource.data.get('partnerId', null);
+      // 消して作り直すと、相手の partnerId だけが残り片側だけの連携になる。アプリは users を消さない
+      allow delete: if false;
+    }
+
+    // 記念日データ
+    match /memories/{memoryId} {
+      allow read: if request.auth != null && (
+          // 1. 自分のデータ
+          request.auth.uid == resource.data.userId 
+          || 
+          // 2. パートナー（相互）のデータ かつ 共有設定がON
+          (
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.partnerId == resource.data.userId &&
+            get(/databases/$(database)/documents/users/$(resource.data.userId)).data.partnerId == request.auth.uid &&
+            resource.data.isShared == true
+          )
+      );
+
+      // 書き込みは自分のみ
+      allow create: if request.auth != null
+        && request.auth.uid == request.resource.data.userId;
+
+      allow update: if request.auth != null
+        && request.auth.uid == resource.data.userId
+        && request.auth.uid == request.resource.data.userId;
+
+      allow delete: if request.auth != null
+        && request.auth.uid == resource.data.userId;
+    }
+    
+    // invitationsはServer Side(Admin SDK)で操作するため、ルール上はロック推奨
+    match /invitations/{inviteId} {
+      allow read, write: if false; 
+    }
+  }
+}
