@@ -105,7 +105,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 
 ## 環境
 
-- 環境変数は `.env.example` を見る。`NEXT_PUBLIC_FIREBASE_*`（クライアント）、`FIREBASE_CLIENT_EMAIL`・`FIREBASE_PRIVATE_KEY`（Admin SDK。`\n` を改行に置き換えて読む）、`CRON_SECRET`。
+- 環境変数は `.env.example` を見る。`NEXT_PUBLIC_FIREBASE_*`（クライアント）、`FIREBASE_CLIENT_EMAIL`・`FIREBASE_PRIVATE_KEY`（Admin SDK。`\n` を改行に置き換えて読む）、`CRON_SECRET`（本番では必須。ないと cron が 401 を返して通知が止まる。`.env.example` ではコメントアウトしてある）。
 - `NEXT_PUBLIC_FIREBASE_VAPID_KEY` は、Cloud Messaging の「Web プッシュ証明書」の鍵ペアの公開鍵。変えると、今あるトークンはすべて使えなくなる。
 - 新しいドメインでデプロイしたら、Firebase Auth の承認済みドメインに足さないとログインできない。
 - PWA の manifest は `public/manifest.json`。アイコン（`public/icons/icon-192x192.png`・`icon-512x512.png`）がないと、インストールや通知が動かない。
