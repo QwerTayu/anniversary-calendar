@@ -42,11 +42,12 @@ export default function HomePage() {
   return (
     <div className="p-4 space-y-8 max-w-md mx-auto">
       {/* 0. ピン留めした記念日の節目（n 周年・100 日ごと）の日だけ、お祝いのカード */}
-      {pinned.memory && pinned.progress?.milestone && (
+      {pinned.memory && pinned.progress?.milestone && pinned.today && (
         <MilestoneCard
           memory={pinned.memory}
           milestone={pinned.progress.milestone}
           dayCount={pinned.progress.dayCount}
+          today={pinned.today}
         />
       )}
 
