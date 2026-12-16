@@ -1,7 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { getMessaging, getToken, onMessage } from "firebase/messaging";
 import { app, db, auth } from "@/lib/firebase/client";
-import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
+import {
+  doc,
+  runTransaction,
+  setDoc,
+  serverTimestamp,
+} from "firebase/firestore";
 import { deviceLabelOf, shouldResaveToken } from "@/lib/device";
 
 const permissionSubscribers = new Set<() => void>();
@@ -36,29 +41,33 @@ const currentDevice = (id: string, token: string) => ({
 });
 
 // ページを開いて取ったトークンを、この端末が受け取る端末なら保存し直す。
-// getToken は 7 日ごとにトークンを更新するので、保存し直さないと Firestore に古いトークンが残る
+// getToken は 7 日ごとにトークンを更新するので、保存し直さないと Firestore に古いトークンが残る。
+// 読んでから書くまでのあいだに OFF にされたり、別の端末で ON にされたりしたら、その操作を上書きしないよう、
+// トランザクションで読み直してから決める
 export const resaveTokenIfNeeded = async (currentToken: string) => {
   await auth.authStateReady();
   const user = auth.currentUser;
   const id = getDeviceId();
   if (!user || !id) return;
   const userRef = doc(db, "users", user.uid);
-  const data = (await getDoc(userRef)).data();
-  if (!shouldResaveToken(data?.fcmToken, data?.fcmDevice, id, currentToken)) {
-    return;
-  }
-  await setDoc(
-    userRef,
-    {
-      fcmToken: currentToken,
-      fcmDevice: {
-        ...currentDevice(id, currentToken),
-        enabledAt: data?.fcmDevice?.enabledAt ?? serverTimestamp(),
+  await runTransaction(db, async (transaction) => {
+    const data = (await transaction.get(userRef)).data();
+    if (!shouldResaveToken(data?.fcmToken, data?.fcmDevice, id, currentToken)) {
+      return;
+    }
+    transaction.set(
+      userRef,
+      {
+        fcmToken: currentToken,
+        fcmDevice: {
+          ...currentDevice(id, currentToken),
+          enabledAt: data?.fcmDevice?.enabledAt ?? serverTimestamp(),
+        },
+        updatedAt: serverTimestamp(),
       },
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true }
-  );
+      { merge: true }
+    );
+  });
 };
 
 const canUseNotifications = () =>

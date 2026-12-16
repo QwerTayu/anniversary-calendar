@@ -54,6 +54,8 @@ beforeEach(() => {
   storage.clear();
   delete globalThis.__fcmToken;
   delete globalThis.__userDoc;
+  delete globalThis.__afterRead;
+  globalThis.__docVersion = 0;
   allowNotifications("granted");
 });
 
@@ -115,6 +117,21 @@ describe("resaveTokenIfNeeded（ページを開いて取ったトークン）", 
         { id, token: "refreshed-token", label: "iPhone の Safari", enabledAt: "12/16" },
       ],
     ]);
+  });
+
+  test("読んでから書くまでのあいだに OFF にしたら、トークンを書き戻さない", async () => {
+    const id = getDeviceId();
+    globalThis.__userDoc = {
+      fcmToken: "old-token",
+      fcmDevice: { id, token: "old-token", label: "iPhone の Safari" },
+    };
+    // 保存し直しが読んだ直後に、設定画面で OFF にした
+    globalThis.__afterRead = () => {
+      globalThis.__userDoc = { email: "alice@example.com" };
+      globalThis.__docVersion += 1;
+    };
+    await resaveTokenIfNeeded("refreshed-token");
+    assert.deepEqual(calls, []);
   });
 
   test("ほかの端末で受け取っているなら、上書きしない", async () => {
