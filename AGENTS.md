@@ -13,7 +13,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
   - テストから `lib/` の `.ts` を読むので、テストで使う関数は Node の型の除去で読める書き方にする（型の import は `import type`、`@/` の別名を使わない）。
 - `npx firebase deploy --only firestore`：`firestore.rules` と `firestore.indexes.json` を本番に出す。**本番が変わる**ので、打つ前にユーザーに確かめる。
 - `node scripts/check-partners.mjs`：本番の `users` から、`partnerId` が相互になっていないものを探す（読むだけ）。`service-account.json` を読む。`--fix` を付けると、見つかった `partnerId` を本番から消す。**本番が変わる**ので、`--fix` は打つ前にユーザーに確かめる。
-- `npx tsx scripts/test-send.ts`：全ユーザーの `fcmToken` にテスト通知を送る。ルート直下の `service-account.json` を読む（gitignore 済み）。**本番のユーザーに届く**ので、打つ前にユーザーに確かめる。自分の端末だけで試すなら、設定画面の「試しに送る」を使う。
+- `npx tsx scripts/test-send.ts`：全ユーザーの `fcmToken` にテスト通知を送る。ルート直下の `service-account.json` を読む（gitignore 済み）。**本番のユーザーに届く**ので、打つ前にユーザーに確かめる。自分の端末（と連携しているパートナー）だけで試すなら、設定画面の「試しに送る」を使う。
 - `npm run dev` も本番の Firebase（Firestore・Auth・FCM）につながる。開発用のプロジェクトはなく、Admin SDK をエミュレーターにつなぐ処理もない。画面で記念日を足す・連携を解除するなどの操作は、本番のデータを書き換える。
 - `/api/cron` は `NODE_ENV` が production でないとき（`npm run dev`）は `CRON_SECRET` を確かめない。そのため dev 中に開くと、認証なしで本番の `users`・`memories` を読み、**本番のユーザーに本物の通知が届く**。打つ前にユーザーに確かめる。
 
@@ -21,7 +21,8 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 
 - `app/page.tsx`：ホーム（今日の記念日と、明日以降の直近の記念日）。`app/calendar`：月カレンダー。`app/settings`：通知とパートナー連携。下部ナビで切り替える。
 - `app/api/cron`：Vercel Cron（`vercel.json`、`0 0 * * *` = 9 時台 JST）から呼ばれ、通知を送る。
-- `app/api/notify-test`：設定画面の「試しに送る」。ID トークンを確かめ、本人の `users.fcmToken` にだけ、cron と同じ `webpush`（`lib/notification.ts` の `webpushOf`）で送る。FCM がトークンにもう届かないと返したら、そのトークンを消す（スイッチが OFF に戻る）。送る処理は `lib/test-notification.ts`。
+- `app/api/notify-test`：設定画面の「試しに送る」。ID トークンを確かめ、本人の `users.fcmToken` に、cron と同じ `webpush`（`lib/notification.ts` の `webpushOf`）で送る。FCM がトークンにもう届かないと返したら、そのトークンを消す（スイッチが OFF に戻る）。送る処理は `lib/test-notification.ts`。
+  - 連携が相互のパートナーにも、「パートナーが通知を試しました」を送る（`sendPartnerTestNotification`。2026-12-16 にユーザーが決めた。パートナーに共有記念日の通知が届くかを確かめられるように）。パートナーの通知が OFF なら送らない。パートナーに送るのは、画面が `notifyPartner: true` を送ったときだけ。画面は「送り先」に「とパートナー」と出しているとき（`/api/partner` がメールアドレスを返したとき）だけ付ける。表示と送り先をそろえ、パートナーのことを出さない古い画面からは送らないようにするため（2026-12-16 にユーザーが決めた）。パートナーのトークンに届かなくても、パートナーの `users` は書き換えない（本人が ON にし直す）。結果は設定画面の alert に添える。本人に届かなかったとき（`gone`・`failed`）も、パートナーには送る（本人の端末とパートナーの端末は、分けて確かめられるようにする）。パートナーへの送信には回数の制限を付けない（押した回数だけ届く。連携を承認しあった 2 人の間だけなので。2026-12-16 にユーザーが決めた）。
 - `app/api/invite`・`accept`・`disconnect`：パートナー連携。`invite` はクライアントから触れない `invitations` を書き、`accept`・`disconnect` は両方の `users` の `partnerId` を書くので、Admin SDK の API にしている。解除の処理は `lib/partner.ts`（Firestore を引数で受け取り、エミュレーターでテストする）。`app/api/partner` は、設定画面に出すパートナーのメールアドレスを返す（相互のときだけ）。
 - `hooks/`：Firestore の購読（`useMemories`・`useHomeMemories`）、認証（`useAuth`）、通知の許可とトークン（`useFcmToken`）。
 - `lib/firebase/client.ts`（ブラウザ）と `lib/firebase/admin.ts`（サーバー専用、`server-only`）。
