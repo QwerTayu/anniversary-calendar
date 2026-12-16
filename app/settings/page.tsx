@@ -264,7 +264,8 @@ export default function SettingsPage() {
       const partnerMessage: Record<string, string> = {
         sent: "パートナーにも「パートナーが通知を試しました」と送りました。",
         noToken: "パートナーは通知をOFFにしているため、パートナーには送っていません。",
-        gone: "パートナーの端末には届かなくなっていました。パートナーに、記念日通知をもう一度ONにしてもらってください。",
+        // パートナーの users は書き換えないので、パートナーの画面のスイッチは ON のまま
+        gone: "パートナーの端末には届かなくなっていました。パートナーに、記念日通知をいったんOFFにしてから、もう一度ONにしてもらってください。",
         failed: "パートナーには送れませんでした。",
       };
       alert(partnerMessage[partner] ? `${message}\n${partnerMessage[partner]}` : message);
