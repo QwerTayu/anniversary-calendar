@@ -1,7 +1,7 @@
 // lib/milestone.ts のテスト。`npm run test:rules` で、ほかのテストと一緒に動く
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ordinal, pinnedProgressOf, recountIfDayChanged } from "../lib/milestone.ts";
+import { nextMilestoneOf, ordinal, pinnedProgressOf, recountIfDayChanged } from "../lib/milestone.ts";
 
 // ローカル時刻の日付（月は 1 始まり）。時刻をずらしても日数が変わらないことも見る
 const d = (y, m, day, h = 0) => new Date(y, m - 1, day, h);
@@ -103,5 +103,42 @@ describe("recountIfDayChanged（開いたまま日付をまたいだとき）", 
 
   test("同じ日のうちは数え直さない（null）", () => {
     assert.equal(recountIfDayChanged(d(2025, 12, 17), "2026-12-17", d(2026, 12, 17, 23)), null);
+  });
+});
+
+describe("nextMilestoneOf（次の節目までの残り）", () => {
+  test("1 周年（366 日目）の次は 400 日目で、あと 34 日", () => {
+    assert.deepEqual(nextMilestoneOf(d(2025, 12, 17), d(2026, 12, 17)), {
+      milestone: { kind: "days", n: 400 },
+      daysLeft: 34,
+    });
+  });
+
+  test("100 日目の次は 200 日目で、あと 100 日", () => {
+    assert.deepEqual(nextMilestoneOf(d(2025, 12, 17), d(2026, 3, 26)), {
+      milestone: { kind: "days", n: 200 },
+      daysLeft: 100,
+    });
+  });
+
+  test("節目の前の日は、あと 1 日", () => {
+    assert.deepEqual(nextMilestoneOf(d(2025, 12, 17), d(2026, 3, 25)), {
+      milestone: { kind: "days", n: 100 },
+      daysLeft: 1,
+    });
+  });
+
+  test("300 日目の次は、400 日目より先に来る 1 周年", () => {
+    assert.deepEqual(nextMilestoneOf(d(2025, 12, 17), d(2026, 10, 12)), {
+      milestone: { kind: "year", n: 1 },
+      daysLeft: 66,
+    });
+  });
+
+  test("2/29 の記念日は、平年の 3/1 を次の周年として数える", () => {
+    assert.deepEqual(nextMilestoneOf(d(2024, 2, 29), d(2025, 2, 20)), {
+      milestone: { kind: "year", n: 1 },
+      daysLeft: 9,
+    });
   });
 });
