@@ -33,7 +33,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
   - `mmdd` は、年を無視して月日で検索するためのフィールド。Timestamp では「どの年でも 12/12」のクエリが書けないため。保存・更新のたびに `eventDate` から計算し直す。
   - 月のデータは `mmdd >= "mm00"` かつ `<= "mm99"` で取る。月末を計算しなくてよく、課金はヒットした件数なので範囲を広げても変わらない（`mm30` で止めると 31 日が漏れる）。
   - `eventDate` は作成日時ではなく、記念日そのものの年月日。
-- `users/{uid}`：`userId`・`displayName`・`email`・`fcmToken`・`fcmDevice`（通知を ON にした端末の `id`・`label`・`enabledAt`）・`partnerId`・`mainMemoryId`・`notifyDaysBefore`（事前通知の日数の配列）・`createdAt`・`updatedAt`。ログイン時に `ensureUserDocument` が作る。
+- `users/{uid}`：`userId`・`displayName`・`email`・`fcmToken`・`fcmDevice`（通知を ON にした端末の `id`・`label`・`enabledAt` と、書いたときの `token`）・`partnerId`・`mainMemoryId`・`notifyDaysBefore`（事前通知の日数の配列）・`createdAt`・`updatedAt`。ログイン時に `ensureUserDocument` が作る。
 - `invitations/{code}`：パートナー招待コード（6 文字）。`issuerId`・`expiresAt`（5 分）・`createdAt`。
 - セキュリティルールは `firestore.rules`、インデックスは `firestore.indexes.json` で管理する（2026-12 まではコンソールで直接管理していた）。コンソールでは変えず、ファイルを変えてデプロイする。Admin SDK（cron・API）はルールを通らない。
   - `users`：読めるのは自分だけ。パートナーにも読ませない（相手の `fcmToken` を自分の `users` に写すと、「試しに送る」や cron が相手の端末に送ってしまうため）。パートナーのメールアドレスは `/api/partner` が返す。書けるのは自分だけで、`partnerId` はクライアントから変えられない（作るときは空だけ）。消すこともできない。
@@ -65,8 +65,10 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 - 通知は毎朝 1 回だけ。Hobby の Vercel Cron は 1 日 1 回までで、時刻は 1 時間の幅でずれる（`0 0 * * *` は 9:00〜9:59 JST のどこかで動く）。9:00 ちょうどに届かないのはバグではない。ユーザーごとの時刻指定は無料枠ではできない（将来の TODO）。
 - **FCM トークンは 1 人 1 つ**（`users.fcmToken`）。別の端末で ON にすると上書きされ、前の端末には届かなくなる。これは仕様なので、複数端末対応に変えない（2026-12-16 に、複数端末ではなく「どの端末で受け取っているかを出す」形にすると決めた）。
   - どの端末で ON にしたかを `users.fcmDevice` に持つ。端末の `id` はその端末の localStorage（`anniversary-calendar:deviceId`）にも置き、`label` は userAgent から作る（`lib/device.ts`）。
-  - 設定画面のスイッチは「この端末で受け取っているか」（端末の `id` が同じか、この端末で取ったトークンが同じか）。ほかの端末で受け取っていれば OFF と出し、その端末の名前と日付を添える。ON にすると、確かめてから切り替える。「試しに送る」と事前通知は、どこかの端末で受け取っていれば使える。
-  - ページを開くたびに `getToken` を呼び、この端末が受け取る端末なのにトークンが Firestore と違えば（7 日ごとに更新される）、保存し直す（`useFcmToken` の `resaveTokenIfNeeded`）。ほかの端末・OFF のときは上書きしない。
+  - 設定画面のスイッチは「この端末で受け取っているか」（端末の `id` が同じか、この端末で取ったトークンが同じか）。ほかの端末で受け取っていれば OFF と出し、その端末の名前と日付を添える。
+  - `fcmDevice.token` が `fcmToken` と違う記録は古いものとして使わない。端末を記録しない古い画面が `fcmToken` だけを書き換えたとき、前の端末が「この端末」と見て受け取りを取り返さないため。
+  - ほかの端末で受け取っているときに ON にすると、切り替えるかを確かめる。確かめは `requestNotificationPermission` の中にあり、設定画面のスイッチと右下の「通知をONにする」（`FcmManager`）の両方で出る。ON にする入口を足したら、この関数を通す。「試しに送る」と事前通知は、どこかの端末で受け取っていれば使える。
+  - ページを開くたびに `getToken` を呼び、この端末が受け取る端末なのにトークンが Firestore と違えば（7 日ごとに更新される）、保存し直す（`useFcmToken` の `resaveTokenIfNeeded`）。ほかの端末・OFF のときは上書きしない。読んでから書くまでのあいだの OFF や切り替えを上書きしないよう、トランザクションで読み直してから書く。
 - 通知の許可は、ページを開いたときではなく、ボタン（`FcmManager`・設定画面のスイッチ）を押したときに求める。自動で求めるとブラウザにブロックされやすいため。
 - 設定画面のスイッチの OFF は「サーバーからトークンと `fcmDevice` を消す」こと。ブラウザで一度ブロックした許可はアプリからは戻せない。
 - 当日の通知には、自分の記念日と、パートナーが `isShared` にした記念日をまとめる。
