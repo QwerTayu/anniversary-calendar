@@ -9,11 +9,11 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 - `npm run dev`・`npm run build`・`npm run lint`。変更したら `npm run build` と `npm run lint` を通す。
   - `npm run build` は、Admin SDK の環境変数（`.env.local`）がないと、`lib/firebase/admin.ts` の初期化で落ちる（`Service account object must contain a string "project_id" property.`）。コードが壊れたのではない。worktree では、元のリポジトリの `.env.local` をコピーしてよい。
 - `npm run test:rules`：Firestore エミュレーターを立てて、`tests/*.test.mjs` を 1 つずつ順に動かす。Java が要る。プロジェクト ID は `demo-` で始まるもので、本番には触れない。アプリのテストはこれだけ。
-  - セキュリティルール（`tests/firestore.rules.test.mjs`）、パートナー連携の Admin 側の処理（`tests/partner.test.mjs`）、通知と日付の関数（`tests/notification.test.mjs`・`tests/date-utils.test.mjs`・`tests/anniversary.test.mjs`）、通知を押したときの Service Worker（`tests/firebase-messaging-sw.test.mjs`。SDK は読み込まず、SW のグローバルを作り物にして動かす）。
+  - セキュリティルール（`tests/firestore.rules.test.mjs`）、パートナー連携の Admin 側の処理（`tests/partner.test.mjs`）、通知と日付の関数（`tests/notification.test.mjs`・`tests/test-notification.test.mjs`・`tests/date-utils.test.mjs`・`tests/anniversary.test.mjs`）、通知を押したときの Service Worker（`tests/firebase-messaging-sw.test.mjs`。SDK は読み込まず、SW のグローバルを作り物にして動かす）。
   - テストから `lib/` の `.ts` を読むので、テストで使う関数は Node の型の除去で読める書き方にする（型の import は `import type`、`@/` の別名を使わない）。
 - `npx firebase deploy --only firestore`：`firestore.rules` と `firestore.indexes.json` を本番に出す。**本番が変わる**ので、打つ前にユーザーに確かめる。
 - `node scripts/check-partners.mjs`：本番の `users` から、`partnerId` が相互になっていないものを探す（読むだけ）。`service-account.json` を読む。`--fix` を付けると、見つかった `partnerId` を本番から消す。**本番が変わる**ので、`--fix` は打つ前にユーザーに確かめる。
-- `npx tsx scripts/test-send.ts`：全ユーザーの `fcmToken` にテスト通知を送る。ルート直下の `service-account.json` を読む（gitignore 済み）。**本番のユーザーに届く**ので、打つ前にユーザーに確かめる。
+- `npx tsx scripts/test-send.ts`：全ユーザーの `fcmToken` にテスト通知を送る。ルート直下の `service-account.json` を読む（gitignore 済み）。**本番のユーザーに届く**ので、打つ前にユーザーに確かめる。自分の端末だけで試すなら、設定画面の「試しに送る」を使う。
 - `npm run dev` も本番の Firebase（Firestore・Auth・FCM）につながる。開発用のプロジェクトはなく、Admin SDK をエミュレーターにつなぐ処理もない。画面で記念日を足す・連携を解除するなどの操作は、本番のデータを書き換える。
 - `/api/cron` は `NODE_ENV` が production でないとき（`npm run dev`）は `CRON_SECRET` を確かめない。そのため dev 中に開くと、認証なしで本番の `users`・`memories` を読み、**本番のユーザーに本物の通知が届く**。打つ前にユーザーに確かめる。
 
@@ -21,6 +21,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 
 - `app/page.tsx`：ホーム（今日の記念日と、明日以降の直近の記念日）。`app/calendar`：月カレンダー。`app/settings`：通知とパートナー連携。下部ナビで切り替える。
 - `app/api/cron`：Vercel Cron（`vercel.json`、`0 0 * * *` = 9 時台 JST）から呼ばれ、通知を送る。
+- `app/api/notify-test`：設定画面の「試しに送る」。ID トークンを確かめ、本人の `users.fcmToken` にだけ、cron と同じ `webpush`（`lib/notification.ts` の `webpushOf`）で送る。FCM がトークンにもう届かないと返したら、そのトークンを消す（スイッチが OFF に戻る）。送る処理は `lib/test-notification.ts`。
 - `app/api/invite`・`accept`・`disconnect`：パートナー連携。`invite` はクライアントから触れない `invitations` を書き、`accept`・`disconnect` は両方の `users` の `partnerId` を書くので、Admin SDK の API にしている。解除の処理は `lib/partner.ts`（Firestore を引数で受け取り、エミュレーターでテストする）。
 - `hooks/`：Firestore の購読（`useMemories`・`useHomeMemories`）、認証（`useAuth`）、通知の許可とトークン（`useFcmToken`）。
 - `lib/firebase/client.ts`（ブラウザ）と `lib/firebase/admin.ts`（サーバー専用、`server-only`）。
