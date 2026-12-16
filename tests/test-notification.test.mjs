@@ -5,7 +5,9 @@ import { beforeEach, describe, test } from "node:test";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import {
+  PARTNER_TEST_NOTIFICATION,
   TEST_NOTIFICATION,
+  sendPartnerTestNotification,
   sendTestNotification,
 } from "../lib/test-notification.ts";
 
@@ -105,5 +107,55 @@ describe("sendTestNotification", () => {
 
     assert.equal(await sendTestNotification(db, messaging, "alice", WEBPUSH), "failed");
     assert.equal(await tokenOf("alice"), "alice-token");
+  });
+});
+
+describe("sendPartnerTestNotification（パートナーにも知らせる）", () => {
+  test("連携が相互なら、パートナーのトークンに「パートナーが通知を試しました」を送る", async () => {
+    await db.doc("users/alice").set({ fcmToken: "alice-token", partnerId: "bob" });
+    await db.doc("users/bob").set({ fcmToken: "bob-token", partnerId: "alice" });
+    const messaging = fakeMessaging();
+
+    assert.equal(await sendPartnerTestNotification(db, messaging, "alice", WEBPUSH), "sent");
+    assert.deepEqual(messaging.sent, [
+      { notification: PARTNER_TEST_NOTIFICATION, webpush: WEBPUSH, token: "bob-token" },
+    ]);
+  });
+
+  test("連携していない・片側だけのときは送らない（noPartner）", async () => {
+    await db.doc("users/alice").set({ fcmToken: "alice-token" });
+    await db.doc("users/carol").set({ fcmToken: "carol-token", partnerId: "bob" });
+    await db.doc("users/bob").set({ fcmToken: "bob-token", partnerId: "dave" });
+    const messaging = fakeMessaging();
+
+    assert.equal(await sendPartnerTestNotification(db, messaging, "alice", WEBPUSH), "noPartner");
+    assert.equal(await sendPartnerTestNotification(db, messaging, "carol", WEBPUSH), "noPartner");
+    assert.deepEqual(messaging.sent, []);
+  });
+
+  test("パートナーの通知が OFF なら送らない（noToken）", async () => {
+    await db.doc("users/alice").set({ fcmToken: "alice-token", partnerId: "bob" });
+    await db.doc("users/bob").set({ partnerId: "alice" });
+    const messaging = fakeMessaging();
+
+    assert.equal(await sendPartnerTestNotification(db, messaging, "alice", WEBPUSH), "noToken");
+    assert.deepEqual(messaging.sent, []);
+  });
+
+  test("パートナーのトークンに届かないときは gone を返し、パートナーの users は書き換えない", async () => {
+    await db.doc("users/alice").set({ fcmToken: "alice-token", partnerId: "bob" });
+    await db.doc("users/bob").set({ fcmToken: "bob-token", partnerId: "alice" });
+    const messaging = fakeMessaging(fcmError("messaging/registration-token-not-registered"));
+
+    assert.equal(await sendPartnerTestNotification(db, messaging, "alice", WEBPUSH), "gone");
+    assert.equal(await tokenOf("bob"), "bob-token");
+  });
+
+  test("ほかの失敗は failed", async () => {
+    await db.doc("users/alice").set({ fcmToken: "alice-token", partnerId: "bob" });
+    await db.doc("users/bob").set({ fcmToken: "bob-token", partnerId: "alice" });
+    const messaging = fakeMessaging(fcmError("messaging/internal-error"));
+
+    assert.equal(await sendPartnerTestNotification(db, messaging, "alice", WEBPUSH), "failed");
   });
 });

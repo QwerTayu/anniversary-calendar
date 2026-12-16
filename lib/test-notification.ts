@@ -1,4 +1,4 @@
-// 設定画面の「試しに送る」。ログインしている本人の users.fcmToken にだけ、試しの通知を送る。
+// 設定画面の「試しに送る」。ログインしている本人の users.fcmToken に試しの通知を送り、連携しているパートナーにも知らせる。
 // Firestore と messaging を引数で受け取り、エミュレーターと作り物の messaging でテストする
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import type { Message, WebpushConfig } from "firebase-admin/messaging";
@@ -54,5 +54,42 @@ export async function sendTestNotification(
       }
     });
     return "gone";
+  }
+}
+
+export type PartnerTestResult = "sent" | "noPartner" | "noToken" | "gone" | "failed";
+
+export const PARTNER_TEST_NOTIFICATION = {
+  title: "パートナーが通知を試しました🔔",
+  body: "共有された記念日の通知も、この端末に届きます。",
+};
+
+/**
+ * 「試しに送る」を押した人のパートナーにも、試しの通知を送る。
+ * 送るのは partnerId が相互のとき（cron がパートナーの共有記念日を通知に入れるのと同じ条件）だけ。
+ * パートナーのトークンが届かなくなっていても、パートナーの users は書き換えない（本人が ON にし直す）
+ */
+export async function sendPartnerTestNotification(
+  db: Firestore,
+  messaging: Sender,
+  uid: string,
+  webpush: WebpushConfig
+): Promise<PartnerTestResult> {
+  const users = db.collection("users");
+  const partnerId = (await users.doc(uid).get()).data()?.partnerId as string | undefined;
+  if (!partnerId) return "noPartner";
+  const partner = (await users.doc(partnerId).get()).data();
+  if (partner?.partnerId !== uid) return "noPartner";
+  const token = partner.fcmToken as string | undefined;
+  if (!token) return "noToken";
+
+  try {
+    await messaging.send({ notification: PARTNER_TEST_NOTIFICATION, webpush, token });
+    return "sent";
+  } catch (error) {
+    const code = (error as { code?: unknown } | null)?.code;
+    if (typeof code === "string" && GONE_CODES.has(code)) return "gone";
+    console.error(`Partner test notification failed for ${uid}:`, error);
+    return "failed";
   }
 }

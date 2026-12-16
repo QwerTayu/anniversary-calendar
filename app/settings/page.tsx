@@ -234,7 +234,7 @@ export default function SettingsPage() {
 
   const getIdToken = async () => auth.currentUser?.getIdToken();
 
-  // 試しの通知を、自分の端末（最後に通知を ON にした端末）に送る
+  // 試しの通知を、自分の端末（最後に通知を ON にした端末）に送る。連携しているパートナーにも知らせる
   const handleTestNotification = async () => {
     if (!user || isTestSending) return;
     setIsTestSending(true);
@@ -244,21 +244,30 @@ export default function SettingsPage() {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
-      const { result } = await res.json().catch(() => ({ result: "failed" }));
+      const { result, partner } = await res
+        .json()
+        .catch(() => ({ result: "failed", partner: "noPartner" }));
+      let message: string;
       if (result === "sent") {
-        alert("試しの通知を送りました。届くまで少しかかることがあります。");
+        message = "試しの通知を送りました。届くまで少しかかることがあります。";
       } else if (result === "noToken") {
-        alert("通知がOFFになっています。記念日通知をONにしてください。");
+        message = "通知がOFFになっています。記念日通知をONにしてください。";
       } else if (result === "gone") {
         // サーバーがトークンを消したので、スイッチは OFF に戻る
-        alert(
-          "通知を受け取る端末に届かなくなっていました。通知を受け取りたい端末で、記念日通知をもう一度ONにしてください。"
-        );
+        message =
+          "通知を受け取る端末に届かなくなっていました。通知を受け取りたい端末で、記念日通知をもう一度ONにしてください。";
       } else {
-        alert(
-          "試しの通知を送れませんでした。少したってから、もう一度お試しください。"
-        );
+        message =
+          "試しの通知を送れませんでした。少したってから、もう一度お試しください。";
       }
+      // パートナーと連携しているときは、パートナーに送れたかも添える
+      const partnerMessage: Record<string, string> = {
+        sent: "パートナーにも「パートナーが通知を試しました」と送りました。",
+        noToken: "パートナーは通知をOFFにしているため、パートナーには送っていません。",
+        gone: "パートナーの端末には届かなくなっていました。パートナーに、記念日通知をもう一度ONにしてもらってください。",
+        failed: "パートナーには送れませんでした。",
+      };
+      alert(partnerMessage[partner] ? `${message}\n${partnerMessage[partner]}` : message);
     } catch (error) {
       console.error("Test notification error:", error);
       alert(
@@ -441,6 +450,7 @@ export default function SettingsPage() {
                   ? "この端末"
                   : (notifState.kind === "other" && notifState.device?.label) ||
                     "ほかの端末"}
+                {partnerEmail && "とパートナー"}
               </p>
               <Button
                 variant="outline"
