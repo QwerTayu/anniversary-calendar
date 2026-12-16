@@ -44,6 +44,7 @@ export default function SettingsPage() {
   const [notifyDaysBefore, setNotifyDaysBefore] = useState<number[]>([]);
   const [isSettingsLoading, setIsSettingsLoading] = useState(true);
   const [isNotifSaving, setIsNotifSaving] = useState(false);
+  const [isTestSending, setIsTestSending] = useState(false);
   const [partnerId, setPartnerId] = useState<string | null>(null);
   const [partnerEmail, setPartnerEmail] = useState<string | null>(null);
   const [inviteCode, setInviteCode] = useState("");
@@ -151,6 +152,41 @@ export default function SettingsPage() {
   };
 
   const getIdToken = async () => auth.currentUser?.getIdToken();
+
+  // 試しの通知を、自分の端末（最後に通知を ON にした端末）に送る
+  const handleTestNotification = async () => {
+    if (!user || isTestSending) return;
+    setIsTestSending(true);
+    try {
+      const token = await getIdToken();
+      const res = await fetch("/api/notify-test", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const { result } = await res.json().catch(() => ({ result: "failed" }));
+      if (result === "sent") {
+        alert("試しの通知を送りました。届くまで少しかかることがあります。");
+      } else if (result === "noToken") {
+        alert("通知がOFFになっています。記念日通知をONにしてください。");
+      } else if (result === "gone") {
+        // サーバーがトークンを消したので、スイッチは OFF に戻る
+        alert(
+          "この端末には通知が届かなくなっていました。記念日通知をもう一度ONにしてください。"
+        );
+      } else {
+        alert(
+          "試しの通知を送れませんでした。少したってから、もう一度お試しください。"
+        );
+      }
+    } catch (error) {
+      console.error("Test notification error:", error);
+      alert(
+        "試しの通知を送れませんでした。少したってから、もう一度お試しください。"
+      );
+    } finally {
+      setIsTestSending(false);
+    }
+  };
 
   const handleIssueInvite = async () => {
     if (!user) return;
@@ -299,6 +335,22 @@ export default function SettingsPage() {
               </div>
             )}
           </div>
+
+          {isNotifEnabled && (
+            <div className="flex items-center justify-between gap-3 py-2">
+              <p className="text-xs text-muted-foreground">
+                最後に通知をONにした端末に届きます
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleTestNotification}
+                disabled={isTestSending || isNotifSaving}
+              >
+                {isTestSending ? "送信中..." : "試しに送る"}
+              </Button>
+            </div>
+          )}
 
           <Separator className="my-3" />
 
