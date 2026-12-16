@@ -9,6 +9,7 @@ import {
   TEST_NOTIFICATION,
   sendPartnerTestNotification,
   sendTestNotification,
+  sendTestNotifications,
 } from "../lib/test-notification.ts";
 
 const projectId = "demo-anniversary-calendar";
@@ -157,5 +158,35 @@ describe("sendPartnerTestNotification（パートナーにも知らせる）", (
     const messaging = fakeMessaging(fcmError("messaging/internal-error"));
 
     assert.equal(await sendPartnerTestNotification(db, messaging, "alice", WEBPUSH), "failed");
+  });
+});
+
+describe("sendTestNotifications（本人とパートナーの両方）", () => {
+  test("本人の側が例外で落ちても、パートナーへの送信を待ってから、両方の結果を返す", async () => {
+    await db.doc("users/alice").set({ fcmToken: "alice-token", partnerId: "bob" });
+    await db.doc("users/bob").set({ fcmToken: "bob-token", partnerId: "alice" });
+    // 本人のトークンが gone で、消すトランザクションが失敗する Firestore
+    const brokenDb = {
+      collection: (name) => db.collection(name),
+      runTransaction: async () => {
+        throw new Error("transaction failed");
+      },
+    };
+    const sent = [];
+    const messaging = {
+      async send(message) {
+        if (message.token === "alice-token") {
+          throw fcmError("messaging/registration-token-not-registered");
+        }
+        await new Promise((r) => setTimeout(r, 50)); // パートナーへの送信は遅れて終わる
+        sent.push(message.token);
+        return "projects/demo/messages/1";
+      },
+    };
+
+    const results = await sendTestNotifications(brokenDb, messaging, "alice", WEBPUSH);
+
+    assert.deepEqual(results, { result: "failed", partner: "sent" });
+    assert.deepEqual(sent, ["bob-token"]);
   });
 });

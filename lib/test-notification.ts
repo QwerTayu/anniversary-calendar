@@ -93,3 +93,25 @@ export async function sendPartnerTestNotification(
     return "failed";
   }
 }
+
+/**
+ * 「試しに送る」の本体。本人とパートナーに送り、両方が終わってから両方の結果を返す。
+ * 片方が例外で落ちても、もう片方を待ち、落ちた方は failed にする
+ * （先に返すと、パートナーに届いたかが画面から分からず、押し直すとパートナーにもう 1 通届く）
+ */
+export async function sendTestNotifications(
+  db: Firestore,
+  messaging: Sender,
+  uid: string,
+  webpush: WebpushConfig
+): Promise<{ result: TestNotificationResult; partner: PartnerTestResult }> {
+  const failed = (who: string) => (error: unknown) => {
+    console.error(`Test notification (${who}) error for ${uid}:`, error);
+    return "failed" as const;
+  };
+  const [result, partner] = await Promise.all([
+    sendTestNotification(db, messaging, uid, webpush).catch(failed("self")),
+    sendPartnerTestNotification(db, messaging, uid, webpush).catch(failed("partner")),
+  ]);
+  return { result, partner };
+}

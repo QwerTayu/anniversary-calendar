@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server";
 import { authAdmin, dbAdmin, messagingAdmin } from "@/lib/firebase/admin";
 import { notificationLink, webpushOf } from "@/lib/notification";
-import {
-  sendPartnerTestNotification,
-  sendTestNotification,
-} from "@/lib/test-notification";
+import { sendTestNotifications } from "@/lib/test-notification";
 
 export const dynamic = "force-dynamic";
 
@@ -25,17 +22,13 @@ export async function POST(request: Request) {
 
   try {
     const link = notificationLink(process.env.VERCEL_PROJECT_PRODUCTION_URL);
-    const webpush = webpushOf(link);
-    const [result, partner] = await Promise.all([
-      sendTestNotification(dbAdmin, messagingAdmin, uid, webpush),
-      sendPartnerTestNotification(dbAdmin, messagingAdmin, uid, webpush).catch(
-        (error) => {
-          console.error("notify-test partner error", error);
-          return "failed" as const;
-        }
-      ),
-    ]);
-    return NextResponse.json({ result, partner });
+    const results = await sendTestNotifications(
+      dbAdmin,
+      messagingAdmin,
+      uid,
+      webpushOf(link)
+    );
+    return NextResponse.json(results);
   } catch (error) {
     console.error("notify-test error", error);
     return NextResponse.json({ result: "failed" }, { status: 500 });
