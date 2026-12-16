@@ -1,0 +1,103 @@
+// lib/test-notification.ts（設定画面の「試しに送る」）のテスト。`npm run test:rules` でエミュレーターを立てて動かす
+// messaging は作り物にし、本物の FCM には送らない
+import assert from "node:assert/strict";
+import { beforeEach, describe, test } from "node:test";
+import { initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
+import {
+  TEST_NOTIFICATION,
+  sendTestNotification,
+} from "../lib/test-notification.ts";
+
+const projectId = "demo-anniversary-calendar";
+initializeApp({ projectId });
+const db = getFirestore();
+
+const WEBPUSH = { notification: { icon: "/icons/icon-192x192.png" } };
+
+// 送ったメッセージを記録する messaging。fail を渡すと、その error で失敗する
+const fakeMessaging = (fail) => {
+  const sent = [];
+  return {
+    sent,
+    async send(message) {
+      if (fail) throw fail;
+      sent.push(message);
+      return "projects/demo/messages/1";
+    },
+  };
+};
+const fcmError = (code) => Object.assign(new Error(code), { code });
+const tokenOf = async (id) => (await db.doc(`users/${id}`).get()).data()?.fcmToken;
+
+beforeEach(async () => {
+  const res = await fetch(
+    `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${projectId}/databases/(default)/documents`,
+    { method: "DELETE" }
+  );
+  assert.ok(res.ok);
+});
+
+describe("sendTestNotification", () => {
+  test("本人のトークンにだけ、cron と同じ webpush で送る", async () => {
+    await db.doc("users/alice").set({ fcmToken: "alice-token", partnerId: "bob" });
+    await db.doc("users/bob").set({ fcmToken: "bob-token", partnerId: "alice" });
+    const messaging = fakeMessaging();
+
+    const result = await sendTestNotification(db, messaging, "alice", WEBPUSH);
+
+    assert.equal(result, "sent");
+    assert.deepEqual(messaging.sent, [
+      { notification: TEST_NOTIFICATION, webpush: WEBPUSH, token: "alice-token" },
+    ]);
+  });
+
+  test("トークンがない（通知が OFF）なら送らない", async () => {
+    await db.doc("users/alice").set({ email: "a@example.com" });
+    const messaging = fakeMessaging();
+
+    assert.equal(await sendTestNotification(db, messaging, "alice", WEBPUSH), "noToken");
+    assert.equal(
+      await sendTestNotification(db, messaging, "nobody", WEBPUSH),
+      "noToken"
+    );
+    assert.deepEqual(messaging.sent, []);
+  });
+
+  test("FCM がもう届かないと返したら、そのトークンを消して gone を返す", async () => {
+    await db.doc("users/alice").set({ fcmToken: "dead-token", email: "a@example.com" });
+    const messaging = fakeMessaging(
+      fcmError("messaging/registration-token-not-registered")
+    );
+
+    assert.equal(await sendTestNotification(db, messaging, "alice", WEBPUSH), "gone");
+    assert.equal(await tokenOf("alice"), undefined);
+    // ほかのフィールドは残す
+    assert.equal(
+      (await db.doc("users/alice").get()).data()?.email,
+      "a@example.com"
+    );
+  });
+
+  test("送っているあいだに新しいトークンに替わっていたら、新しい方は消さない", async () => {
+    await db.doc("users/alice").set({ fcmToken: "dead-token" });
+    const messaging = {
+      async send() {
+        // 別の端末で ON にし直した
+        await db.doc("users/alice").update({ fcmToken: "new-token" });
+        throw fcmError("messaging/registration-token-not-registered");
+      },
+    };
+
+    assert.equal(await sendTestNotification(db, messaging, "alice", WEBPUSH), "gone");
+    assert.equal(await tokenOf("alice"), "new-token");
+  });
+
+  test("ほかの失敗（FCM の一時的なエラーなど）では、トークンを消さずに failed を返す", async () => {
+    await db.doc("users/alice").set({ fcmToken: "alice-token" });
+    const messaging = fakeMessaging(fcmError("messaging/internal-error"));
+
+    assert.equal(await sendTestNotification(db, messaging, "alice", WEBPUSH), "failed");
+    assert.equal(await tokenOf("alice"), "alice-token");
+  });
+});

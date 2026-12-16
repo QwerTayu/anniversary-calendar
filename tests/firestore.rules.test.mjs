@@ -77,8 +77,9 @@ describe("パートナーの共有", () => {
     await assertFails(getDoc(doc(dbAs("alice"), "memories/bobPrivate")));
   });
 
-  test("パートナーはプロフィールを読める", async () => {
-    await assertSucceeds(getDoc(doc(dbAs("alice"), "users/bob")));
+  test("パートナーでも相手のプロフィール（fcmToken など）は読めない", async () => {
+    // 読めると、相手の fcmToken を自分の users に写し、試しの通知や cron で相手の端末に送れてしまう
+    await assertFails(getDoc(doc(dbAs("alice"), "users/bob")));
   });
 
   test("無関係のユーザーは共有の記念日もプロフィールも読めない", async () => {

@@ -22,6 +22,17 @@ export async function disconnectPartner(db: Firestore, myId: string) {
   });
 }
 
+// 設定画面に出す、パートナーのメールアドレス。partnerId が相互のときだけ返す。
+// パートナーの users はルールで読めない（fcmToken を写されると、相手の端末に通知を送れてしまう）ので、API から返す
+export async function partnerEmailOf(db: Firestore, myId: string): Promise<string | null> {
+  const users = db.collection("users");
+  const partnerId = (await users.doc(myId).get()).data()?.partnerId as string | undefined;
+  if (!partnerId) return null;
+  const partner = (await users.doc(partnerId).get()).data();
+  if (partner?.partnerId !== myId) return null;
+  return typeof partner.email === "string" ? partner.email : null;
+}
+
 // uid → パートナーの uid（[uid, partnerId] の一覧から、partnerId が相互のものだけ）。
 // cron は Admin SDK でルールを通らないので、ルールと同じく相互のときだけパートナーの共有記念日を通知に入れる
 export function mutualPartnerOf(
