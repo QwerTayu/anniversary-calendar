@@ -161,6 +161,15 @@ describe("sendPartnerTestNotification（パートナーにも知らせる）", (
   });
 });
 
+test("partnerId が自分自身を指しているときは、パートナーとして扱わず、何も送らない", async () => {
+  // ルールを直す前は、クライアントから partnerId に自分の uid を書けた
+  await db.doc("users/alice").set({ fcmToken: "alice-token", partnerId: "alice" });
+  const sent = [];
+  const messaging = { async send(m) { sent.push(m.token); return "id"; } };
+  assert.equal(await sendPartnerTestNotification(db, messaging, "alice", WEBPUSH), "noPartner");
+  assert.deepEqual(sent, []);
+});
+
 describe("sendTestNotifications（本人とパートナーの両方）", () => {
   test("本人の側が例外で落ちても、パートナーへの送信を待ってから、両方の結果を返す", async () => {
     await db.doc("users/alice").set({ fcmToken: "alice-token", partnerId: "bob" });

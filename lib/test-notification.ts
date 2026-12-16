@@ -77,7 +77,8 @@ export async function sendPartnerTestNotification(
 ): Promise<PartnerTestResult> {
   const users = db.collection("users");
   const partnerId = (await users.doc(uid).get()).data()?.partnerId as string | undefined;
-  if (!partnerId) return "noPartner";
+  // 自分自身を指す partnerId（ルールを直す前にクライアントから書けた名残）は、パートナーとして扱わない
+  if (!partnerId || partnerId === uid) return "noPartner";
   const partner = (await users.doc(partnerId).get()).data();
   if (partner?.partnerId !== uid) return "noPartner";
   const token = partner.fcmToken as string | undefined;
