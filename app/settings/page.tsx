@@ -242,7 +242,12 @@ export default function SettingsPage() {
       const token = await getIdToken();
       const res = await fetch("/api/notify-test", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        // 「送り先」に「とパートナー」と出しているときだけ、パートナーにも送る
+        body: JSON.stringify({ notifyPartner: Boolean(partnerEmail) }),
       });
       const { result, partner } = await res
         .json()
