@@ -42,11 +42,16 @@ export async function sendTestNotification(
       console.error(`Test notification failed for ${uid}:`, error);
       return "failed";
     }
-    // 届かないトークンを消し、設定画面のスイッチを OFF に戻す。
+    // 届かないトークンと、その端末の記録を消し、設定画面のスイッチを OFF に戻す。
     // 送っているあいだに別の端末で ON にし直していたら、その新しいトークンは消さない
     await db.runTransaction(async (t) => {
       const current = (await t.get(userRef)).data()?.fcmToken;
-      if (current === token) t.update(userRef, { fcmToken: FieldValue.delete() });
+      if (current === token) {
+        t.update(userRef, {
+          fcmToken: FieldValue.delete(),
+          fcmDevice: FieldValue.delete(),
+        });
+      }
     });
     return "gone";
   }
