@@ -85,3 +85,26 @@ export function recountIfDayChanged(
   if (today === countedOn) return null;
   return { progress: pinnedProgressOf(eventDate, now), today };
 }
+
+export type NextMilestone = {
+  milestone: Milestone; // 次に来る節目
+  daysLeft: number; // 今日から何日後か
+};
+
+// 節目は 100 日ごとか 1 年ごとに来るので、これだけ数えれば必ず見つかる
+const SEARCH_DAYS = 400;
+
+const addDays = (date: Date, days: number) =>
+  new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+
+/**
+ * 今日のあとに来る、いちばん近い節目（n 周年・100 日ごと）。
+ * 節目の決め方は pinnedProgressOf と同じ（平年の 3/1 の周年、重なった日は周年）
+ */
+export function nextMilestoneOf(eventDate: Date, today: Date): NextMilestone | null {
+  for (let i = 1; i <= SEARCH_DAYS; i++) {
+    const { milestone } = pinnedProgressOf(eventDate, addDays(today, i));
+    if (milestone) return { milestone, daysLeft: i };
+  }
+  return null;
+}

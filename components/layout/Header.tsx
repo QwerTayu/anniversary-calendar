@@ -20,7 +20,7 @@ export function Header() {
         ) : progress ? (
           // ピン留めあり: 記念日の当日を 1st として数えた日数。n 周年の日は年で出す
           <span className="flex items-center gap-1">
-            <Gem className="h-5 w-5" />
+            <Gem className="h-5 w-5 text-primary" />
             {milestone?.kind === "year" ? (
               <>{ordinal(milestone.n)} Year Anniversary</>
             ) : (
