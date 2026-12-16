@@ -146,14 +146,6 @@ export default function SettingsPage() {
     if (!user) return;
     if (isNotifSaving) return;
 
-    if (checked && notifState.kind === "other") {
-      const name = notifState.device?.label ?? "ほかの端末";
-      const ok = confirm(
-        `${name}で通知を受け取っています。この端末に切り替えますか？\n（${name}には届かなくなります）`
-      );
-      if (!ok) return;
-    }
-
     setPendingChecked(checked);
     setIsNotifSaving(true);
 
@@ -161,8 +153,9 @@ export default function SettingsPage() {
       if (checked) {
         // ONにする: 許可を求めてトークンを取得・保存
         // (useFcmToken内のロジックでFirestoreへの保存まで行われます)
-        const saved = await requestNotificationPermission();
-        if (!saved) {
+        // ほかの端末で受け取っていれば、切り替えるかを requestNotificationPermission が確かめる
+        const result = await requestNotificationPermission();
+        if (result === "failed") {
           // 許可されなかったなどでトークンを保存できなかった（スイッチは保存されている状態に戻る）
           alert(
             "通知をONにできませんでした。ブラウザで通知を許可しているか確かめてください。iPhone では、ホーム画面に追加したアプリから使えます。"

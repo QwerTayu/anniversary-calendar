@@ -3,11 +3,16 @@ import { getMessaging, getToken, onMessage } from "firebase/messaging";
 import { app, db, auth } from "@/lib/firebase/client";
 import {
   doc,
+  getDoc,
   runTransaction,
   setDoc,
   serverTimestamp,
 } from "firebase/firestore";
-import { deviceLabelOf, shouldResaveToken } from "@/lib/device";
+import {
+  deviceLabelOf,
+  notificationStateOf,
+  shouldResaveToken,
+} from "@/lib/device";
 
 const permissionSubscribers = new Set<() => void>();
 
@@ -161,9 +166,13 @@ export function useFcmToken() {
     }
   }, [notificationPermission]);
 
-  // 通知許可を求め、トークンを Firestore に保存する。保存できたら true を返す。
-  // 許可されない・通知が使えない（iOS でホーム画面に追加していない）・トークンが取れないときは、投げずに false を返す
-  const requestNotificationPermission = async (): Promise<boolean> => {
+  // 通知許可を求め、トークンを Firestore に保存する（この端末で受け取る）。
+  // ほかの端末で受け取っていれば、切り替えるかを確かめる。設定画面のスイッチと、右下の「通知をONにする」（FcmManager）の両方から呼ぶので、確かめもここでする。
+  // 保存したら "saved"、確かめでやめたら "cancelled"。
+  // 許可されない・通知が使えない（iOS でホーム画面に追加していない）・トークンが取れないときは、投げずに "failed" を返す
+  const requestNotificationPermission = async (): Promise<
+    "saved" | "cancelled" | "failed"
+  > => {
     try {
       if (
         typeof window !== "undefined" &&
@@ -187,6 +196,21 @@ export function useFcmToken() {
             const user = auth.currentUser;
             if (user) {
               const userRef = doc(db, "users", user.uid);
+              const deviceId = getDeviceId();
+              const data = (await getDoc(userRef)).data();
+              const state = notificationStateOf(
+                data?.fcmToken,
+                data?.fcmDevice,
+                deviceId,
+                currentToken
+              );
+              if (state.kind === "other") {
+                const name = state.device?.label ?? "ほかの端末";
+                const ok = confirm(
+                  `${name}で通知を受け取っています。この端末に切り替えますか？\n（${name}には届かなくなります）`
+                );
+                if (!ok) return "cancelled";
+              }
               await setDoc(
                 userRef,
                 {
@@ -194,7 +218,7 @@ export function useFcmToken() {
                   // どの端末で ON にしたか（設定画面で「この端末か・ほかの端末か」を出す）
                   fcmDevice: {
                     ...currentDevice(
-                      getDeviceId() ?? crypto.randomUUID(),
+                      deviceId ?? crypto.randomUUID(),
                       currentToken
                     ),
                     enabledAt: serverTimestamp(),
@@ -204,7 +228,7 @@ export function useFcmToken() {
                 { merge: true }
               ); // 他のフィールドがあっても消さないようにmerge
               console.log("✅ Token saved to Firestore!");
-              return true;
+              return "saved";
             }
           } else {
             console.log("No registration token available.");
@@ -214,7 +238,7 @@ export function useFcmToken() {
     } catch (error) {
       console.error("An error occurred while retrieving token. ", error);
     }
-    return false;
+    return "failed";
   };
 
   // フォアグラウンド（アプリを開いている時）の通知受信設定

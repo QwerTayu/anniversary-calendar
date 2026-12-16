@@ -45,12 +45,20 @@ Object.defineProperty(globalThis, "navigator", {
   },
   configurable: true,
 });
+// confirm の作り物。聞かれた文を残し、globalThis.__confirmAnswer で答える
+const confirms = [];
+globalThis.confirm = (message) => {
+  confirms.push(message);
+  return globalThis.__confirmAnswer ?? true;
+};
 const allowNotifications = (answer) => {
   globalThis.Notification = { permission: "default", requestPermission: async () => answer };
 };
 
 beforeEach(() => {
   calls.length = 0;
+  confirms.length = 0;
+  delete globalThis.__confirmAnswer;
   storage.clear();
   delete globalThis.__fcmToken;
   delete globalThis.__userDoc;
@@ -69,8 +77,8 @@ describe("getDeviceId", () => {
 });
 
 describe("requestNotificationPermission", () => {
-  test("許可されたら、トークンとこの端末（id・名前）を保存して true を返す", async () => {
-    assert.equal(await hook.requestNotificationPermission(), true);
+  test("許可されたら、トークンとこの端末（id・名前）を保存して saved を返す", async () => {
+    assert.equal(await hook.requestNotificationPermission(), "saved");
     assert.deepEqual(calls, [
       ["getToken"],
       [
@@ -82,21 +90,55 @@ describe("requestNotificationPermission", () => {
     ]);
   });
 
-  test("許可を断られたら、何も保存せず false を返す（設定画面はスイッチを戻す）", async () => {
+  test("ほかの端末で受け取っているなら、切り替えるかを確かめ、やめたら何も保存しない", async () => {
+    globalThis.__userDoc = {
+      fcmToken: "iphone-token",
+      fcmDevice: { id: "iphone-id", token: "iphone-token", label: "iPhone の Safari" },
+    };
+    globalThis.__confirmAnswer = false;
+    assert.equal(await hook.requestNotificationPermission(), "cancelled");
+    assert.equal(confirms.length, 1);
+    assert.match(confirms[0], /iPhone の Safariで通知を受け取っています。この端末に切り替えますか？/);
+    assert.deepEqual(calls, [["getToken"]]);
+  });
+
+  test("ほかの端末で受け取っているとき、切り替えると答えたら、この端末で保存する", async () => {
+    globalThis.__userDoc = {
+      fcmToken: "iphone-token",
+      fcmDevice: { id: "iphone-id", token: "iphone-token", label: "iPhone の Safari" },
+    };
+    assert.equal(await hook.requestNotificationPermission(), "saved");
+    assert.equal(confirms.length, 1);
+    assert.equal(calls.at(-1)[2], "new-token");
+  });
+
+  test("どこでも受け取っていない・この端末で受け取っているなら、確かめない", async () => {
+    assert.equal(await hook.requestNotificationPermission(), "saved");
+    globalThis.__userDoc = {
+      fcmToken: "new-token",
+      fcmDevice: { id: getDeviceId(), token: "new-token", label: "iPhone の Safari" },
+    };
+    assert.equal(await hook.requestNotificationPermission(), "saved");
+    assert.equal(confirms.length, 0);
+  });
+
+  test("許可を断られたら、何も保存せず failed を返す（設定画面はスイッチを戻す）", async () => {
     allowNotifications("denied");
-    assert.equal(await hook.requestNotificationPermission(), false);
+    assert.equal(await hook.requestNotificationPermission(), "failed");
     assert.deepEqual(calls, []);
   });
 
-  test("通知が使えない（iOS でホーム画面に追加していない）なら、false を返す", async () => {
+  test("通知が使えない（iOS でホーム画面に追加していない）なら、確かめずに failed を返す", async () => {
+    globalThis.__userDoc = { fcmToken: "iphone-token" };
     delete globalThis.Notification;
-    assert.equal(await hook.requestNotificationPermission(), false);
+    assert.equal(await hook.requestNotificationPermission(), "failed");
+    assert.equal(confirms.length, 0);
     assert.deepEqual(calls, []);
   });
 
-  test("トークンが取れなかったら、何も保存せず false を返す", async () => {
+  test("トークンが取れなかったら、何も保存せず failed を返す", async () => {
     globalThis.__fcmToken = "";
-    assert.equal(await hook.requestNotificationPermission(), false);
+    assert.equal(await hook.requestNotificationPermission(), "failed");
     assert.deepEqual(calls, [["getToken"]]);
   });
 });
