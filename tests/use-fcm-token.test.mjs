@@ -17,7 +17,7 @@ registerHooks({
 
 const React = await import("react");
 const { renderToString } = await import("react-dom/server");
-const { useFcmToken, getDeviceId, resaveTokenIfNeeded } = await import(
+const { useFcmToken, getDeviceId, resaveTokenIfNeeded, stopReceiving } = await import(
   "../hooks/useFcmToken.ts"
 );
 const { calls } = await import(stub);
@@ -209,6 +209,25 @@ describe("resaveTokenIfNeeded（ページを開いて取ったトークン）", 
     const id = getDeviceId();
     globalThis.__userDoc = { fcmToken: "my-token", fcmDevice: { id, token: "my-token", label: "x" } };
     await resaveTokenIfNeeded("my-token");
+    assert.deepEqual(calls, []);
+  });
+});
+
+describe("stopReceiving（ほかの端末で受け取っている通知を、この端末から止める）", () => {
+  test("画面で見ていたトークンのままなら、トークンと端末の記録を消して true を返す", async () => {
+    globalThis.__userDoc = {
+      fcmToken: "iphone-token",
+      fcmDevice: { id: "iphone-id", token: "iphone-token", label: "iPhone の Safari" },
+    };
+    assert.equal(await stopReceiving("iphone-token"), true);
+    assert.deepEqual(calls, [
+      ["update", "users/alice", { fcmToken: "deleteField", fcmDevice: "deleteField" }],
+    ]);
+  });
+
+  test("押すまでに別の端末で ON にされていたら（トークンが違えば）、消さずに false を返す", async () => {
+    globalThis.__userDoc = { fcmToken: "mac-token" };
+    assert.equal(await stopReceiving("iphone-token"), false);
     assert.deepEqual(calls, []);
   });
 });

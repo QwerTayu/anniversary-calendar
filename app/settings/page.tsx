@@ -19,7 +19,11 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { getDeviceId, useFcmToken } from "@/hooks/useFcmToken";
+import {
+  getDeviceId,
+  stopReceiving,
+  useFcmToken,
+} from "@/hooks/useFcmToken";
 import { NOTIFY_DAYS_BEFORE_OPTIONS } from "@/lib/notification";
 import { notificationStateOf, type FcmDevice } from "@/lib/device";
 
@@ -175,6 +179,25 @@ export default function SettingsPage() {
     } finally {
       // 失敗したときも、スイッチは保存されている状態に戻る
       setPendingChecked(null);
+      setIsNotifSaving(false);
+    }
+  };
+
+  // ほかの端末で受け取っている通知を止める（なくした・手放した端末で受け取っているとき、この端末から止められるように）
+  const handleStopOtherDevice = async () => {
+    if (!user || !fcmToken || notifState.kind !== "other") return;
+    const name = notifState.device?.label ?? "ほかの端末";
+    if (!confirm(`${name}で受け取っている通知を止めますか？`)) return;
+    setIsNotifSaving(true);
+    try {
+      const stopped = await stopReceiving(fcmToken);
+      if (!stopped) {
+        alert("通知を受け取る端末が変わっていたため、止めませんでした。");
+      }
+    } catch (error) {
+      console.error("Stop receiving error:", error);
+      alert("設定の変更に失敗しました。");
+    } finally {
       setIsNotifSaving(false);
     }
   };
@@ -376,6 +399,17 @@ export default function SettingsPage() {
               </p>
               {otherDevice && (
                 <p className="text-xs text-muted-foreground">{otherDevice}</p>
+              )}
+              {otherDevice && (
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="h-auto p-0 text-xs"
+                  onClick={handleStopOtherDevice}
+                  disabled={isNotifSaving}
+                >
+                  受け取りをやめる
+                </Button>
               )}
             </div>
 

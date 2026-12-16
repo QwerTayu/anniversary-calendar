@@ -46,14 +46,20 @@ export const runTransaction = async (_db, update) => {
         writes.push([ref, data]);
         return transaction;
       },
+      update: (ref, data) => {
+        writes.push([ref, data, "update"]);
+        return transaction;
+      },
     };
     const result = await update(transaction);
     if (readAt !== null && readAt !== (globalThis.__docVersion ?? 0)) continue;
-    for (const [ref, data] of writes) {
-      calls.push(["setDoc", ref.path, data.fcmToken, data.fcmDevice]);
+    for (const [ref, data, kind] of writes) {
+      if (kind === "update") calls.push(["update", ref.path, data]);
+      else calls.push(["setDoc", ref.path, data.fcmToken, data.fcmDevice]);
     }
     return result;
   }
   throw new Error("too many retries");
 };
 export const serverTimestamp = () => "ts";
+export const deleteField = () => "deleteField";

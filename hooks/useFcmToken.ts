@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { getMessaging, getToken, onMessage } from "firebase/messaging";
 import { app, db, auth } from "@/lib/firebase/client";
 import {
+  deleteField,
   doc,
   getDoc,
   runTransaction,
@@ -72,6 +73,24 @@ export const resaveTokenIfNeeded = async (currentToken: string) => {
       },
       { merge: true }
     );
+  });
+};
+
+// ほかの端末で受け取っている通知を、この端末から止める（なくした・手放した端末で受け取っているときのため）。
+// 画面で見ていたトークン（expectedToken）のままなら、トークンと端末の記録を消して true を返す。
+// 押すまでのあいだに別の端末で ON にされていたら、その新しい受け取りは消さずに false を返す
+export const stopReceiving = async (expectedToken: string): Promise<boolean> => {
+  const user = auth.currentUser;
+  if (!user) return false;
+  const userRef = doc(db, "users", user.uid);
+  return runTransaction(db, async (transaction) => {
+    const data = (await transaction.get(userRef)).data();
+    if (data?.fcmToken !== expectedToken) return false;
+    transaction.update(userRef, {
+      fcmToken: deleteField(),
+      fcmDevice: deleteField(),
+    });
+    return true;
   });
 };
 
