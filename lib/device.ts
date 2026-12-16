@@ -5,6 +5,7 @@
 export type FcmDevice = {
   id: string; // 端末ごとに作り、その端末の localStorage にも置く値
   label: string; // 「iPhone の Safari（ホーム画面のアプリ）」など
+  token?: string; // この記録を書いたときの fcmToken。fcmToken と違えば、記録は古い
   enabledAt?: { toDate(): Date } | null; // ON にした日時（Firestore の Timestamp）
 };
 
@@ -14,7 +15,10 @@ export type NotificationState =
   | { kind: "off" };
 
 // users の fcmToken・fcmDevice と、この端末の id・トークンから、今の状態を決める。
-// 端末の id が同じか、この端末で取ったトークンが保存されたものと同じなら「この端末」
+// 端末の記録がこの端末のもので、記録を書いたときのトークンが今の fcmToken と同じか、
+// この端末で取ったトークンが保存されたものと同じなら「この端末」。
+// 端末を記録しない古い画面が fcmToken だけを書き換えると、記録は前の端末のまま残るので、
+// トークンが合わない記録は古いものとして使わない（前の端末が受け取りを取り返さないように）
 export function notificationStateOf(
   fcmToken: unknown,
   fcmDevice: FcmDevice | null | undefined,
@@ -22,9 +26,10 @@ export function notificationStateOf(
   myToken: string | null
 ): NotificationState {
   if (typeof fcmToken !== "string" || !fcmToken) return { kind: "off" };
-  if (myDeviceId && fcmDevice?.id === myDeviceId) return { kind: "this" };
+  const device = fcmDevice?.token === fcmToken ? fcmDevice : null;
+  if (myDeviceId && device?.id === myDeviceId) return { kind: "this" };
   if (myToken && myToken === fcmToken) return { kind: "this" };
-  return { kind: "other", device: fcmDevice ?? null };
+  return { kind: "other", device };
 }
 
 // ページを開いて取ったトークンを、Firestore に保存し直すか。
@@ -38,7 +43,11 @@ export function shouldResaveToken(
 ): boolean {
   const state = notificationStateOf(fcmToken, fcmDevice, myDeviceId, myToken);
   if (state.kind !== "this") return false;
-  return fcmToken !== myToken || fcmDevice?.id !== myDeviceId;
+  return (
+    fcmToken !== myToken ||
+    fcmDevice?.id !== myDeviceId ||
+    fcmDevice?.token !== myToken
+  );
 }
 
 // ブラウザの userAgent から、端末の名前を作る。standalone はホーム画面に追加したアプリで開いているか。

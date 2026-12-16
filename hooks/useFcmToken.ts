@@ -22,9 +22,10 @@ export const getDeviceId = (): string | null => {
   }
 };
 
-// users.fcmDevice に書く、この端末の id と名前
-const currentDevice = (id: string) => ({
+// users.fcmDevice に書く、この端末の id と名前と、一緒に書く fcmToken
+const currentDevice = (id: string, token: string) => ({
   id,
+  token,
   label: deviceLabelOf(
     navigator.userAgent,
     (typeof matchMedia === "function" &&
@@ -51,7 +52,7 @@ export const resaveTokenIfNeeded = async (currentToken: string) => {
     {
       fcmToken: currentToken,
       fcmDevice: {
-        ...currentDevice(id),
+        ...currentDevice(id, currentToken),
         enabledAt: data?.fcmDevice?.enabledAt ?? serverTimestamp(),
       },
       updatedAt: serverTimestamp(),
@@ -183,7 +184,10 @@ export function useFcmToken() {
                   fcmToken: currentToken,
                   // どの端末で ON にしたか（設定画面で「この端末か・ほかの端末か」を出す）
                   fcmDevice: {
-                    ...currentDevice(getDeviceId() ?? crypto.randomUUID()),
+                    ...currentDevice(
+                      getDeviceId() ?? crypto.randomUUID(),
+                      currentToken
+                    ),
                     enabledAt: serverTimestamp(),
                   },
                   updatedAt: serverTimestamp(),

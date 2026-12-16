@@ -75,7 +75,7 @@ describe("requestNotificationPermission", () => {
         "setDoc",
         "users/alice",
         "new-token",
-        { id: getDeviceId(), label: "iPhone の Safari", enabledAt: "ts" },
+        { id: getDeviceId(), token: "new-token", label: "iPhone の Safari", enabledAt: "ts" },
       ],
     ]);
   });
@@ -104,7 +104,7 @@ describe("resaveTokenIfNeeded（ページを開いて取ったトークン）", 
     const id = getDeviceId();
     globalThis.__userDoc = {
       fcmToken: "old-token",
-      fcmDevice: { id, label: "iPhone の Safari", enabledAt: "12/16" },
+      fcmDevice: { id, token: "old-token", label: "iPhone の Safari", enabledAt: "12/16" },
     };
     await resaveTokenIfNeeded("refreshed-token");
     assert.deepEqual(calls, [
@@ -112,7 +112,7 @@ describe("resaveTokenIfNeeded（ページを開いて取ったトークン）", 
         "setDoc",
         "users/alice",
         "refreshed-token",
-        { id, label: "iPhone の Safari", enabledAt: "12/16" },
+        { id, token: "refreshed-token", label: "iPhone の Safari", enabledAt: "12/16" },
       ],
     ]);
   });
@@ -141,14 +141,14 @@ describe("resaveTokenIfNeeded（ページを開いて取ったトークン）", 
         "setDoc",
         "users/alice",
         "my-token",
-        { id: getDeviceId(), label: "iPhone の Safari", enabledAt: "ts" },
+        { id: getDeviceId(), token: "my-token", label: "iPhone の Safari", enabledAt: "ts" },
       ],
     ]);
   });
 
   test("トークンも端末の記録も同じなら、書かない", async () => {
     const id = getDeviceId();
-    globalThis.__userDoc = { fcmToken: "my-token", fcmDevice: { id, label: "x" } };
+    globalThis.__userDoc = { fcmToken: "my-token", fcmDevice: { id, token: "my-token", label: "x" } };
     await resaveTokenIfNeeded("my-token");
     assert.deepEqual(calls, []);
   });

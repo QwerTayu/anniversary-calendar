@@ -7,7 +7,7 @@ import {
   shouldResaveToken,
 } from "../lib/device.ts";
 
-const iphone = { id: "iphone", label: "iPhone の Safari" };
+const iphone = { id: "iphone", label: "iPhone の Safari", token: "t" };
 
 describe("notificationStateOf", () => {
   test("トークンがなければ OFF", () => {
@@ -35,9 +35,25 @@ describe("notificationStateOf", () => {
   });
 });
 
+describe("端末の記録を書かない古い画面が、別の端末でトークンだけを書き換えたとき", () => {
+  // fcmDevice は前の端末（iphone）のまま、fcmToken だけが別の端末のものになった形
+  const stale = { id: "iphone", label: "iPhone の Safari", token: "iphone-token" };
+
+  test("前の端末で開いても「この端末」と見ない（記録が古いので、端末の名前も出さない）", () => {
+    assert.deepEqual(notificationStateOf("mac-token", stale, "iphone", "iphone-token"), {
+      kind: "other",
+      device: null,
+    });
+  });
+
+  test("前の端末で開いても、トークンを保存し直さない（別の端末の受け取りを取り返さない）", () => {
+    assert.equal(shouldResaveToken("mac-token", stale, "iphone", "iphone-token"), false);
+  });
+});
+
 describe("shouldResaveToken", () => {
   test("この端末で、トークンが更新されていたら保存し直す", () => {
-    assert.equal(shouldResaveToken("old", iphone, "iphone", "new"), true);
+    assert.equal(shouldResaveToken("old", { ...iphone, token: "old" }, "iphone", "new"), true);
   });
 
   test("端末の記録がなく、トークンが同じなら、端末を記録するために保存する", () => {
