@@ -125,6 +125,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 - `NEXT_PUBLIC_FIREBASE_VAPID_KEY` は、Cloud Messaging の「Web プッシュ証明書」の鍵ペアの公開鍵。変えると、今あるトークンはすべて使えなくなる。
 - 新しいドメインでデプロイしたら、Firebase Auth の承認済みドメインに足さないとログインできない。
 - PWA の manifest は `public/manifest.json`。アイコン（`public/icons/icon-192x192.png`・`icon-512x512.png`）がないと、インストールや通知が動かない。
+  - iPhone のホーム画面のアイコンは `app/apple-icon.png`（180×180）。Next がこのファイルから `<link rel="apple-touch-icon">` を出す。ないと、iOS が manifest のアイコンを使わず、名前の頭文字（灰色の「A」）のアイコンになることがあった（v2.2.0 まで）。`icon-512x512.png` の透明なところを白で塗って縮めたもの（iOS は透明なところを黒く塗る）なので、アイコンの絵を変えたら作り直す。
 - `.env.local` と `service-account.json` はコミットしない。
 
 ## 残っている TODO
