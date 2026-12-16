@@ -1,7 +1,7 @@
 // lib/milestone.ts のテスト。`npm run test:rules` で、ほかのテストと一緒に動く
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ordinal, pinnedProgressOf } from "../lib/milestone.ts";
+import { ordinal, pinnedProgressOf, recountIfDayChanged } from "../lib/milestone.ts";
 
 // ローカル時刻の日付（月は 1 始まり）。時刻をずらしても日数が変わらないことも見る
 const d = (y, m, day, h = 0) => new Date(y, m - 1, day, h);
@@ -90,5 +90,18 @@ describe("ordinal（序数）", () => {
       [1, 2, 3, 4, 11, 12, 13, 21, 101, 111].map(ordinal),
       ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "101st", "111th"]
     );
+  });
+});
+
+describe("recountIfDayChanged（開いたまま日付をまたいだとき）", () => {
+  test("12/16 に数えたまま 12/17 の朝に戻ると、1 周年に数え直す", () => {
+    assert.deepEqual(recountIfDayChanged(d(2025, 12, 17), "2026-12-16", d(2026, 12, 17, 7)), {
+      progress: { dayCount: 366, milestone: { kind: "year", n: 1 } },
+      today: "2026-12-17",
+    });
+  });
+
+  test("同じ日のうちは数え直さない（null）", () => {
+    assert.equal(recountIfDayChanged(d(2025, 12, 17), "2026-12-17", d(2026, 12, 17, 23)), null);
   });
 });

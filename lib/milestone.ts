@@ -64,3 +64,24 @@ export function ordinal(n: number): string {
       return `${n}th`;
   }
 }
+
+/** ローカル時刻の日付（yyyy-MM-dd）。日付が変わったかを見るのに使う */
+export function localDateKey(date: Date): string {
+  const mm = (date.getMonth() + 1).toString().padStart(2, "0");
+  const dd = date.getDate().toString().padStart(2, "0");
+  return `${date.getFullYear()}-${mm}-${dd}`;
+}
+
+/**
+ * 画面に戻ったときに、日付が変わっていれば数え直す。変わっていなければ null。
+ * PWA を開いたまま日付をまたぐと、読み込んだ日の日数・節目のまま残るため
+ */
+export function recountIfDayChanged(
+  eventDate: Date,
+  countedOn: string | null,
+  now: Date
+): { progress: PinnedProgress; today: string } | null {
+  const today = localDateKey(now);
+  if (today === countedOn) return null;
+  return { progress: pinnedProgressOf(eventDate, now), today };
+}

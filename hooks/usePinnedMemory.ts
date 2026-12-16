@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { format } from "date-fns";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { getMainMemoryId } from "@/lib/firebase/user";
-import { pinnedProgressOf, type PinnedProgress } from "@/lib/milestone";
+import {
+  localDateKey,
+  pinnedProgressOf,
+  recountIfDayChanged,
+  type PinnedProgress,
+} from "@/lib/milestone";
 import type { Memory } from "@/types";
 
 export type PinnedMemoryState = {
@@ -54,7 +58,7 @@ export function usePinnedMemory(): PinnedMemoryState {
         const now = new Date();
         const progress = pinnedProgressOf(memory.eventDate.toDate(), now);
         if (!cancelled) {
-          setState({ memory, progress, today: format(now, "yyyy-MM-dd"), loading: false });
+          setState({ memory, progress, today: localDateKey(now), loading: false });
         }
       } catch (error) {
         console.error("Pinned memory fetch error:", error);
@@ -66,9 +70,22 @@ export function usePinnedMemory(): PinnedMemoryState {
 
     const handleUpdate = () => fetchPinnedMemory();
     window.addEventListener("pinned-memory-updated", handleUpdate);
+
+    // PWA を開いたまま日付をまたいで戻ったとき、記念日は読み直さず、日数と節目だけを数え直す
+    const handleVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      setState((prev) => {
+        if (!prev.memory) return prev;
+        const next = recountIfDayChanged(prev.memory.eventDate.toDate(), prev.today, new Date());
+        return next ? { ...prev, ...next } : prev;
+      });
+    };
+    document.addEventListener("visibilitychange", handleVisible);
+
     return () => {
       cancelled = true;
       window.removeEventListener("pinned-memory-updated", handleUpdate);
+      document.removeEventListener("visibilitychange", handleVisible);
     };
   }, [user]);
 
