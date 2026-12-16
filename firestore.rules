@@ -4,13 +4,10 @@ service cloud.firestore {
     
     // ユーザー情報
     match /users/{userId} {
-      // 読み取り: 自分 or パートナー。パートナーは相互（相手→自分 かつ 自分→相手）のときだけ。
-      // 片側だけの partnerId（ルールを直す前にクライアントから書けた名残）で読めないようにする
-      allow read: if request.auth != null && (
-        request.auth.uid == userId ||
-        (resource.data.partnerId == request.auth.uid &&
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.partnerId == userId)
-      );
+      // 読み取りは自分のみ。パートナーにも読ませない。
+      // fcmToken を自分の users に写されると、/api/notify-test や cron が相手の端末に通知を送ってしまうため。
+      // パートナーのメールアドレスは /api/partner（Admin SDK）が返す
+      allow read: if request.auth != null && request.auth.uid == userId;
       // 書き込みは自分のみ。partnerId は /api/accept・/api/disconnect（Admin SDK）だけが書く。
       // クライアントから書けると、他人の uid を入れて招待なしにその人の共有記念日とプロフィールを読めてしまう
       allow create: if request.auth != null && request.auth.uid == userId

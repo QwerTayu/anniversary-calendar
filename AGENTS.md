@@ -9,11 +9,11 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 - `npm run dev`・`npm run build`・`npm run lint`。変更したら `npm run build` と `npm run lint` を通す。
   - `npm run build` は、Admin SDK の環境変数（`.env.local`）がないと、`lib/firebase/admin.ts` の初期化で落ちる（`Service account object must contain a string "project_id" property.`）。コードが壊れたのではない。worktree では、元のリポジトリの `.env.local` をコピーしてよい。
 - `npm run test:rules`：Firestore エミュレーターを立てて、`tests/*.test.mjs` を 1 つずつ順に動かす。Java が要る。プロジェクト ID は `demo-` で始まるもので、本番には触れない。アプリのテストはこれだけ。
-  - セキュリティルール（`tests/firestore.rules.test.mjs`）、パートナー連携の Admin 側の処理（`tests/partner.test.mjs`）、通知と日付の関数（`tests/notification.test.mjs`・`tests/date-utils.test.mjs`・`tests/anniversary.test.mjs`）、通知を押したときの Service Worker（`tests/firebase-messaging-sw.test.mjs`。SDK は読み込まず、SW のグローバルを作り物にして動かす）。
+  - セキュリティルール（`tests/firestore.rules.test.mjs`）、パートナー連携の Admin 側の処理（`tests/partner.test.mjs`）、通知と日付の関数（`tests/notification.test.mjs`・`tests/test-notification.test.mjs`・`tests/date-utils.test.mjs`・`tests/anniversary.test.mjs`）、通知を押したときの Service Worker（`tests/firebase-messaging-sw.test.mjs`。SDK は読み込まず、SW のグローバルを作り物にして動かす）。
   - テストから `lib/` の `.ts` を読むので、テストで使う関数は Node の型の除去で読める書き方にする（型の import は `import type`、`@/` の別名を使わない）。
 - `npx firebase deploy --only firestore`：`firestore.rules` と `firestore.indexes.json` を本番に出す。**本番が変わる**ので、打つ前にユーザーに確かめる。
 - `node scripts/check-partners.mjs`：本番の `users` から、`partnerId` が相互になっていないものを探す（読むだけ）。`service-account.json` を読む。`--fix` を付けると、見つかった `partnerId` を本番から消す。**本番が変わる**ので、`--fix` は打つ前にユーザーに確かめる。
-- `npx tsx scripts/test-send.ts`：全ユーザーの `fcmToken` にテスト通知を送る。ルート直下の `service-account.json` を読む（gitignore 済み）。**本番のユーザーに届く**ので、打つ前にユーザーに確かめる。
+- `npx tsx scripts/test-send.ts`：全ユーザーの `fcmToken` にテスト通知を送る。ルート直下の `service-account.json` を読む（gitignore 済み）。**本番のユーザーに届く**ので、打つ前にユーザーに確かめる。自分の端末だけで試すなら、設定画面の「試しに送る」を使う。
 - `npm run dev` も本番の Firebase（Firestore・Auth・FCM）につながる。開発用のプロジェクトはなく、Admin SDK をエミュレーターにつなぐ処理もない。画面で記念日を足す・連携を解除するなどの操作は、本番のデータを書き換える。
 - `/api/cron` は `NODE_ENV` が production でないとき（`npm run dev`）は `CRON_SECRET` を確かめない。そのため dev 中に開くと、認証なしで本番の `users`・`memories` を読み、**本番のユーザーに本物の通知が届く**。打つ前にユーザーに確かめる。
 
@@ -21,7 +21,8 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 
 - `app/page.tsx`：ホーム（今日の記念日と、明日以降の直近の記念日）。`app/calendar`：月カレンダー。`app/settings`：通知とパートナー連携。下部ナビで切り替える。
 - `app/api/cron`：Vercel Cron（`vercel.json`、`0 0 * * *` = 9 時台 JST）から呼ばれ、通知を送る。
-- `app/api/invite`・`accept`・`disconnect`：パートナー連携。`invite` はクライアントから触れない `invitations` を書き、`accept`・`disconnect` は両方の `users` の `partnerId` を書くので、Admin SDK の API にしている。解除の処理は `lib/partner.ts`（Firestore を引数で受け取り、エミュレーターでテストする）。
+- `app/api/notify-test`：設定画面の「試しに送る」。ID トークンを確かめ、本人の `users.fcmToken` にだけ、cron と同じ `webpush`（`lib/notification.ts` の `webpushOf`）で送る。FCM がトークンにもう届かないと返したら、そのトークンを消す（スイッチが OFF に戻る）。送る処理は `lib/test-notification.ts`。
+- `app/api/invite`・`accept`・`disconnect`：パートナー連携。`invite` はクライアントから触れない `invitations` を書き、`accept`・`disconnect` は両方の `users` の `partnerId` を書くので、Admin SDK の API にしている。解除の処理は `lib/partner.ts`（Firestore を引数で受け取り、エミュレーターでテストする）。`app/api/partner` は、設定画面に出すパートナーのメールアドレスを返す（相互のときだけ）。
 - `hooks/`：Firestore の購読（`useMemories`・`useHomeMemories`）、認証（`useAuth`）、通知の許可とトークン（`useFcmToken`）。
 - `lib/firebase/client.ts`（ブラウザ）と `lib/firebase/admin.ts`（サーバー専用、`server-only`）。
 - `public/firebase-messaging-sw.js`：FCM の Service Worker。Next のビルドに入らず `process.env` が使えないので、firebaseConfig を直接書いている。Firebase の apiKey は公開してよい値で、守りはセキュリティルールが受け持つ。このファイルは gitignore しない（本番から SW が消える）。
@@ -35,7 +36,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 - `users/{uid}`：`userId`・`displayName`・`email`・`fcmToken`・`partnerId`・`mainMemoryId`・`notifyDaysBefore`（事前通知の日数の配列）・`createdAt`・`updatedAt`。ログイン時に `ensureUserDocument` が作る。
 - `invitations/{code}`：パートナー招待コード（6 文字）。`issuerId`・`expiresAt`（5 分）・`createdAt`。
 - セキュリティルールは `firestore.rules`、インデックスは `firestore.indexes.json` で管理する（2026-12 まではコンソールで直接管理していた）。コンソールでは変えず、ファイルを変えてデプロイする。Admin SDK（cron・API）はルールを通らない。
-  - `users`：読めるのは自分とパートナー（`partnerId` が相互のときだけ）。書けるのは自分だけで、`partnerId` はクライアントから変えられない（作るときは空だけ）。消すこともできない。
+  - `users`：読めるのは自分だけ。パートナーにも読ませない（相手の `fcmToken` を自分の `users` に写すと、「試しに送る」や cron が相手の端末に送ってしまうため）。パートナーのメールアドレスは `/api/partner` が返す。書けるのは自分だけで、`partnerId` はクライアントから変えられない（作るときは空だけ）。消すこともできない。
     - `partnerId` をクライアントから書けたころは、他人の uid を入れるだけで、招待なしにその人の共有記念日とプロフィールを読めた。
     - 消せたころは、消して作り直すと相手の `partnerId` だけが残った。
   - `memories`：読めるのは自分のものと、パートナー（`partnerId` が相互のときだけ）の `isShared == true` のもの。書けるのは自分のものだけ（create・update では `request.resource.data.userId` も自分であることを求める）。
@@ -85,7 +86,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 ### パートナー連携（v2.0）
 
 - 片方が設定画面で招待コードを発行し（5 分で切れる）、もう片方が入力すると、`accept` がトランザクションで両方の `users.partnerId` を書く。連携済みの人は連携できない。`disconnect` は両方から消す（相手が自分を指していないときは、相手には触らない）。
-- `partnerId` を書けるのは `accept`・`disconnect`（Admin SDK）だけ。API は 2 人の `partnerId` を相互に書くが、それだけに頼らず、ルールの「パートナーなら読める」と cron（`lib/partner.ts` の `mutualPartnerOf`）は、相手の `partnerId` も自分を指しているか（相互か）を確かめる。片側だけの `partnerId`（ルールを直す前にクライアントから書けた名残）では、相手のプロフィールも共有記念日も読めず、通知にも入らない。
+- `partnerId` を書けるのは `accept`・`disconnect`（Admin SDK）だけ。API は 2 人の `partnerId` を相互に書くが、それだけに頼らず、ルールの「パートナーなら共有記念日を読める」と cron（`lib/partner.ts` の `mutualPartnerOf`）は、相手の `partnerId` も自分を指しているか（相互か）を確かめる。片側だけの `partnerId`（ルールを直す前にクライアントから書けた名残）では、相手の共有記念日を読めず、通知にも入らない。
 - `isShared == true` の記念日だけが、相手のカレンダー・ホーム・通知に出る。相手の記念日は編集できず、共有のトグルも出さない。
 
 ### UI

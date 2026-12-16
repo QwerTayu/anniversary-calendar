@@ -8,6 +8,7 @@ import {
   disconnectPartner,
   findOneSidedPartners,
   mutualPartnerOf,
+  partnerEmailOf,
 } from "../lib/partner.ts";
 
 const projectId = "demo-anniversary-calendar";
@@ -101,5 +102,29 @@ describe("findOneSidedPartners / clearOneSidedPartners", () => {
     assert.equal(await partnerOf("alice"), "bob");
     assert.equal(await partnerOf("bob"), "alice");
     assert.deepEqual(await findOneSidedPartners(db), []);
+  });
+});
+
+describe("partnerEmailOf", () => {
+  test("相互のパートナーなら、相手のメールアドレスを返す", async () => {
+    await users({
+      alice: { partnerId: "bob", email: "alice@example.com" },
+      bob: { partnerId: "alice", email: "bob@example.com" },
+    });
+    assert.equal(await partnerEmailOf(db, "alice"), "bob@example.com");
+  });
+
+  test("片側だけの partnerId・相手がいない・未連携なら null", async () => {
+    await users({
+      mallory: { partnerId: "bob" },
+      bob: { partnerId: "alice", email: "bob@example.com" },
+      alice: { partnerId: "bob" },
+      ghost: { partnerId: "nobody" },
+      carol: {},
+    });
+    assert.equal(await partnerEmailOf(db, "mallory"), null);
+    assert.equal(await partnerEmailOf(db, "ghost"), null);
+    assert.equal(await partnerEmailOf(db, "carol"), null);
+    assert.equal(await partnerEmailOf(db, "nobody"), null);
   });
 });

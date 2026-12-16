@@ -14,6 +14,15 @@ export function notificationLink(productionHost: string | undefined) {
   return productionHost ? `https://${productionHost}/` : undefined;
 }
 
+// 通知の webpush の部分（cron と試しの通知で共有する）。
+// バックグラウンドでは SW の SDK がこの内容で表示し、押されたら link を開く
+export function webpushOf(link: string | undefined) {
+  return {
+    notification: { icon: "/icons/icon-192x192.png" },
+    ...(link ? { fcmOptions: { link } } : {}),
+  };
+}
+
 // users.notifyDaysBefore を、選べる値だけ・重複なしにそろえる。
 // ルールはこのフィールドの中身を見ないので、0 や重複や長い配列が入っていても、同じ通知を何通も送らないようにする
 export function normalizeDaysBefore(raw: unknown): number[] {

@@ -95,8 +95,9 @@ export function useFcmToken() {
     }
   }, [notificationPermission]);
 
-  // 通知許可を求める関数
-  const requestNotificationPermission = async () => {
+  // 通知許可を求め、トークンを Firestore に保存する。保存できたら true を返す。
+  // 許可されない・通知が使えない（iOS でホーム画面に追加していない）・トークンが取れないときは、投げずに false を返す
+  const requestNotificationPermission = async (): Promise<boolean> => {
     try {
       if (
         typeof window !== "undefined" &&
@@ -129,6 +130,7 @@ export function useFcmToken() {
                 { merge: true }
               ); // 他のフィールドがあっても消さないようにmerge
               console.log("✅ Token saved to Firestore!");
+              return true;
             }
           } else {
             console.log("No registration token available.");
@@ -138,6 +140,7 @@ export function useFcmToken() {
     } catch (error) {
       console.error("An error occurred while retrieving token. ", error);
     }
+    return false;
   };
 
   // フォアグラウンド（アプリを開いている時）の通知受信設定

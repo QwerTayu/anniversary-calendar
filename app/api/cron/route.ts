@@ -7,6 +7,7 @@ import {
   NOTIFY_DAYS_BEFORE_VALUES,
   normalizeDaysBefore,
   notificationLink,
+  webpushOf,
 } from "@/lib/notification";
 
 export const dynamic = "force-dynamic";
@@ -121,11 +122,7 @@ export async function GET(request: Request) {
 
         const message = {
           notification: buildNotification(offset, titles),
-          // バックグラウンドでは SW の SDK がこの内容で表示し、押されたら link を開く
-          webpush: {
-            notification: { icon: "/icons/icon-192x192.png" },
-            ...(link ? { fcmOptions: { link } } : {}),
-          },
+          webpush: webpushOf(link),
           token,
         };
 
