@@ -35,6 +35,22 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Input } from "@/components/ui/input";
 
+// パートナーのメールアドレス。パートナーの users はルールで読めないので、API から受け取る
+const fetchPartnerEmail = async (): Promise<string | null> => {
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    const res = await fetch("/api/partner", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    const { email } = await res.json();
+    return typeof email === "string" ? email : null;
+  } catch (error) {
+    console.error("Partner email error:", error);
+    return null;
+  }
+};
+
 export default function SettingsPage() {
   const { user, loading } = useAuth();
   const router = useRouter();
@@ -65,6 +81,8 @@ export default function SettingsPage() {
     if (!user) return;
 
     const userRef = doc(db, "users", user.uid);
+    // メールアドレスを取りに行っている（取った）パートナー。連携が変わったら、古い答えは捨てる
+    let emailFor: string | null = null;
     const unsubscribe = onSnapshot(userRef, (docSnap) => {
       if (docSnap.exists()) {
         const data = docSnap.data();
@@ -76,13 +94,14 @@ export default function SettingsPage() {
         const pid = data.partnerId || null;
         setPartnerId(pid);
 
-        if (pid) {
-          const pref = doc(db, "users", pid);
-          onSnapshot(pref, (pSnap) => {
-            setPartnerEmail(pSnap.exists() ? pSnap.data().email ?? null : null);
-          });
-        } else {
+        if (pid !== emailFor) {
+          emailFor = pid;
           setPartnerEmail(null);
+          if (pid) {
+            fetchPartnerEmail().then((email) => {
+              if (emailFor === pid) setPartnerEmail(email);
+            });
+          }
         }
       }
       setIsSettingsLoading(false);
