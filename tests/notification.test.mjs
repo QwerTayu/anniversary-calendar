@@ -1,7 +1,11 @@
 // lib/notification.ts のテスト。`npm run test:rules` で、ほかのテストと一緒に動く
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { normalizeDaysBefore, notificationLink } from "../lib/notification.ts";
+import {
+  normalizeDaysBefore,
+  notificationLink,
+  webpushOf,
+} from "../lib/notification.ts";
 
 describe("notificationLink", () => {
   test("本番のドメインから HTTPS の URL を作る（FCM は HTTPS しか受け付けない）", () => {
@@ -34,5 +38,20 @@ describe("normalizeDaysBefore", () => {
     assert.deepEqual(normalizeDaysBefore([2, -1, "1", null, 30]), []);
     assert.deepEqual(normalizeDaysBefore("1,3"), []);
     assert.deepEqual(normalizeDaysBefore(undefined), []);
+  });
+});
+
+describe("webpushOf", () => {
+  test("アイコンと、押したときに開く URL を付ける", () => {
+    assert.deepEqual(webpushOf("https://example.com/"), {
+      notification: { icon: "/icons/icon-192x192.png" },
+      fcmOptions: { link: "https://example.com/" },
+    });
+  });
+
+  test("URL がないときは fcmOptions を付けない（FCM は HTTPS でない link を拒む）", () => {
+    assert.deepEqual(webpushOf(undefined), {
+      notification: { icon: "/icons/icon-192x192.png" },
+    });
   });
 });
