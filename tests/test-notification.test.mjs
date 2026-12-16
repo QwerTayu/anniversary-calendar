@@ -5,8 +5,11 @@ import { beforeEach, describe, test } from "node:test";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import {
+  PARTNER_TEST_NOTIFICATION,
   TEST_NOTIFICATION,
+  sendPartnerTestNotification,
   sendTestNotification,
+  sendTestNotifications,
 } from "../lib/test-notification.ts";
 
 const projectId = "demo-anniversary-calendar";
@@ -64,14 +67,20 @@ describe("sendTestNotification", () => {
     assert.deepEqual(messaging.sent, []);
   });
 
-  test("FCM がもう届かないと返したら、そのトークンを消して gone を返す", async () => {
-    await db.doc("users/alice").set({ fcmToken: "dead-token", email: "a@example.com" });
+  test("FCM がもう届かないと返したら、そのトークンと端末の記録を消して gone を返す", async () => {
+    await db.doc("users/alice").set({
+      fcmToken: "dead-token",
+      fcmDevice: { id: "iphone", label: "iPhone の Safari" },
+      email: "a@example.com",
+    });
     const messaging = fakeMessaging(
       fcmError("messaging/registration-token-not-registered")
     );
 
     assert.equal(await sendTestNotification(db, messaging, "alice", WEBPUSH), "gone");
     assert.equal(await tokenOf("alice"), undefined);
+    // 端末の記録も消す（設定画面に「ほかの端末で受け取っています」と残さない）
+    assert.equal((await db.doc("users/alice").get()).data()?.fcmDevice, undefined);
     // ほかのフィールドは残す
     assert.equal(
       (await db.doc("users/alice").get()).data()?.email,
@@ -99,5 +108,120 @@ describe("sendTestNotification", () => {
 
     assert.equal(await sendTestNotification(db, messaging, "alice", WEBPUSH), "failed");
     assert.equal(await tokenOf("alice"), "alice-token");
+  });
+});
+
+describe("sendPartnerTestNotification（パートナーにも知らせる）", () => {
+  test("連携が相互なら、パートナーのトークンに「パートナーが通知を試しました」を送る", async () => {
+    await db.doc("users/alice").set({ fcmToken: "alice-token", partnerId: "bob" });
+    await db.doc("users/bob").set({ fcmToken: "bob-token", partnerId: "alice" });
+    const messaging = fakeMessaging();
+
+    assert.equal(await sendPartnerTestNotification(db, messaging, "alice", WEBPUSH), "sent");
+    assert.deepEqual(messaging.sent, [
+      { notification: PARTNER_TEST_NOTIFICATION, webpush: WEBPUSH, token: "bob-token" },
+    ]);
+  });
+
+  test("連携していない・片側だけのときは送らない（noPartner）", async () => {
+    await db.doc("users/alice").set({ fcmToken: "alice-token" });
+    await db.doc("users/carol").set({ fcmToken: "carol-token", partnerId: "bob" });
+    await db.doc("users/bob").set({ fcmToken: "bob-token", partnerId: "dave" });
+    const messaging = fakeMessaging();
+
+    assert.equal(await sendPartnerTestNotification(db, messaging, "alice", WEBPUSH), "noPartner");
+    assert.equal(await sendPartnerTestNotification(db, messaging, "carol", WEBPUSH), "noPartner");
+    assert.deepEqual(messaging.sent, []);
+  });
+
+  test("パートナーの通知が OFF なら送らない（noToken）", async () => {
+    await db.doc("users/alice").set({ fcmToken: "alice-token", partnerId: "bob" });
+    await db.doc("users/bob").set({ partnerId: "alice" });
+    const messaging = fakeMessaging();
+
+    assert.equal(await sendPartnerTestNotification(db, messaging, "alice", WEBPUSH), "noToken");
+    assert.deepEqual(messaging.sent, []);
+  });
+
+  test("パートナーのトークンに届かないときは gone を返し、パートナーの users は書き換えない", async () => {
+    await db.doc("users/alice").set({ fcmToken: "alice-token", partnerId: "bob" });
+    await db.doc("users/bob").set({ fcmToken: "bob-token", partnerId: "alice" });
+    const messaging = fakeMessaging(fcmError("messaging/registration-token-not-registered"));
+
+    assert.equal(await sendPartnerTestNotification(db, messaging, "alice", WEBPUSH), "gone");
+    assert.equal(await tokenOf("bob"), "bob-token");
+  });
+
+  test("ほかの失敗は failed", async () => {
+    await db.doc("users/alice").set({ fcmToken: "alice-token", partnerId: "bob" });
+    await db.doc("users/bob").set({ fcmToken: "bob-token", partnerId: "alice" });
+    const messaging = fakeMessaging(fcmError("messaging/internal-error"));
+
+    assert.equal(await sendPartnerTestNotification(db, messaging, "alice", WEBPUSH), "failed");
+  });
+});
+
+test("partnerId が自分自身を指しているときは、パートナーとして扱わず、何も送らない", async () => {
+  // ルールを直す前は、クライアントから partnerId に自分の uid を書けた
+  await db.doc("users/alice").set({ fcmToken: "alice-token", partnerId: "alice" });
+  const sent = [];
+  const messaging = { async send(m) { sent.push(m.token); return "id"; } };
+  assert.equal(await sendPartnerTestNotification(db, messaging, "alice", WEBPUSH), "noPartner");
+  assert.deepEqual(sent, []);
+});
+
+describe("sendTestNotifications（本人とパートナーの両方）", () => {
+  test("本人の側が例外で落ちても、パートナーへの送信を待ってから、両方の結果を返す", async () => {
+    await db.doc("users/alice").set({ fcmToken: "alice-token", partnerId: "bob" });
+    await db.doc("users/bob").set({ fcmToken: "bob-token", partnerId: "alice" });
+    // 本人のトークンが gone で、消すトランザクションが失敗する Firestore
+    const brokenDb = {
+      collection: (name) => db.collection(name),
+      runTransaction: async () => {
+        throw new Error("transaction failed");
+      },
+    };
+    const sent = [];
+    const messaging = {
+      async send(message) {
+        if (message.token === "alice-token") {
+          throw fcmError("messaging/registration-token-not-registered");
+        }
+        await new Promise((r) => setTimeout(r, 50)); // パートナーへの送信は遅れて終わる
+        sent.push(message.token);
+        return "projects/demo/messages/1";
+      },
+    };
+
+    const results = await sendTestNotifications(brokenDb, messaging, "alice", WEBPUSH, true);
+
+    assert.deepEqual(results, { result: "failed", partner: "sent" });
+    assert.deepEqual(sent, ["bob-token"]);
+  });
+});
+
+describe("sendTestNotifications の notifyPartner", () => {
+  test("notifyPartner が false（古い画面・パートナーを出していない画面）なら、連携していてもパートナーには送らない", async () => {
+    await db.doc("users/alice").set({ fcmToken: "alice-token", partnerId: "bob" });
+    await db.doc("users/bob").set({ fcmToken: "bob-token", partnerId: "alice" });
+    const sent = [];
+    const messaging = { async send(m) { sent.push(m.token); return "id"; } };
+
+    const results = await sendTestNotifications(db, messaging, "alice", WEBPUSH, false);
+
+    assert.deepEqual(results, { result: "sent", partner: "noPartner" });
+    assert.deepEqual(sent, ["alice-token"]);
+  });
+
+  test("notifyPartner が true なら、相互のパートナーにも送る", async () => {
+    await db.doc("users/alice").set({ fcmToken: "alice-token", partnerId: "bob" });
+    await db.doc("users/bob").set({ fcmToken: "bob-token", partnerId: "alice" });
+    const sent = [];
+    const messaging = { async send(m) { sent.push(m.token); return "id"; } };
+
+    const results = await sendTestNotifications(db, messaging, "alice", WEBPUSH, true);
+
+    assert.deepEqual(results, { result: "sent", partner: "sent" });
+    assert.deepEqual(sent.sort(), ["alice-token", "bob-token"]);
   });
 });
