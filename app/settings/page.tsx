@@ -104,7 +104,14 @@ export default function SettingsPage() {
       if (checked) {
         // ONにする: 許可を求めてトークンを取得・保存
         // (useFcmToken内のロジックでFirestoreへの保存まで行われます)
-        await requestNotificationPermission();
+        const saved = await requestNotificationPermission();
+        if (!saved) {
+          // 許可されなかったなどでトークンを保存できなかった。スイッチを戻す
+          setIsNotifEnabled(prev);
+          alert(
+            "通知をONにできませんでした。ブラウザで通知を許可しているか確かめてください。iPhone では、ホーム画面に追加したアプリから使えます。"
+          );
+        }
       } else {
         // OFFにする: Firestoreからトークンを削除する
         const userRef = doc(db, "users", user.uid);
