@@ -64,14 +64,20 @@ describe("sendTestNotification", () => {
     assert.deepEqual(messaging.sent, []);
   });
 
-  test("FCM がもう届かないと返したら、そのトークンを消して gone を返す", async () => {
-    await db.doc("users/alice").set({ fcmToken: "dead-token", email: "a@example.com" });
+  test("FCM がもう届かないと返したら、そのトークンと端末の記録を消して gone を返す", async () => {
+    await db.doc("users/alice").set({
+      fcmToken: "dead-token",
+      fcmDevice: { id: "iphone", label: "iPhone の Safari" },
+      email: "a@example.com",
+    });
     const messaging = fakeMessaging(
       fcmError("messaging/registration-token-not-registered")
     );
 
     assert.equal(await sendTestNotification(db, messaging, "alice", WEBPUSH), "gone");
     assert.equal(await tokenOf("alice"), undefined);
+    // 端末の記録も消す（設定画面に「ほかの端末で受け取っています」と残さない）
+    assert.equal((await db.doc("users/alice").get()).data()?.fcmDevice, undefined);
     // ほかのフィールドは残す
     assert.equal(
       (await db.doc("users/alice").get()).data()?.email,

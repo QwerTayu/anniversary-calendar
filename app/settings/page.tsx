@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import {
   LogOut,
@@ -19,8 +19,9 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { useFcmToken } from "@/hooks/useFcmToken";
+import { getDeviceId, useFcmToken } from "@/hooks/useFcmToken";
 import { NOTIFY_DAYS_BEFORE_OPTIONS } from "@/lib/notification";
+import { notificationStateOf, type FcmDevice } from "@/lib/device";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -51,12 +52,33 @@ const fetchPartnerEmail = async (): Promise<string | null> => {
   }
 };
 
+// 通知を受け取っている端末の説明（「iPhone の Safari（12/16 にONにしました）」）
+const describeDevice = (device: FcmDevice | null) => {
+  if (!device) return "ほかの端末";
+  const at = device.enabledAt?.toDate?.();
+  return at
+    ? `${device.label}（${at.getMonth() + 1}/${at.getDate()} にONにしました）`
+    : device.label;
+};
+
+// この端末の id は変わらないので、購読するものはない
+const subscribeNothing = () => () => {};
+
 export default function SettingsPage() {
   const { user, loading } = useAuth();
   const router = useRouter();
-  const { requestNotificationPermission } = useFcmToken();
+  const { token: myToken, requestNotificationPermission } = useFcmToken();
+  // この端末の id（localStorage）。サーバーでは読めないので、マウントしてから読む
+  const myDeviceId = useSyncExternalStore(
+    subscribeNothing,
+    getDeviceId,
+    () => null
+  );
 
-  const [isNotifEnabled, setIsNotifEnabled] = useState(false);
+  const [fcmToken, setFcmToken] = useState<string | null>(null);
+  const [fcmDevice, setFcmDevice] = useState<FcmDevice | null>(null);
+  // スイッチを押してから保存が終わるまで、押した向きを出す
+  const [pendingChecked, setPendingChecked] = useState<boolean | null>(null);
   const [notifyDaysBefore, setNotifyDaysBefore] = useState<number[]>([]);
   const [isSettingsLoading, setIsSettingsLoading] = useState(true);
   const [isNotifSaving, setIsNotifSaving] = useState(false);
@@ -86,8 +108,9 @@ export default function SettingsPage() {
     const unsubscribe = onSnapshot(userRef, (docSnap) => {
       if (docSnap.exists()) {
         const data = docSnap.data();
-        // fcmTokenフィールドが存在すれば「通知ON」とみなす
-        setIsNotifEnabled(!!data.fcmToken);
+        // 通知を受け取る端末（トークンは 1 人 1 つ）。この端末かどうかは notificationStateOf で決める
+        setFcmToken(typeof data.fcmToken === "string" ? data.fcmToken : null);
+        setFcmDevice((data.fcmDevice as FcmDevice | undefined) ?? null);
         setNotifyDaysBefore(
           Array.isArray(data.notifyDaysBefore) ? data.notifyDaysBefore : []
         );
@@ -110,13 +133,28 @@ export default function SettingsPage() {
     return () => unsubscribe();
   }, [user]);
 
+  const notifState = notificationStateOf(fcmToken, fcmDevice, myDeviceId, myToken);
+  // スイッチは「この端末で受け取っているか」。ほかの端末で受け取っていれば OFF と出す
+  const isThisDevice = notifState.kind === "this";
+  // どこかの端末で受け取っているか（事前通知と「試しに送る」はアカウントの設定なので、これで決める）
+  const hasReceiver = notifState.kind !== "off";
+  const otherDevice =
+    notifState.kind === "other" ? describeDevice(notifState.device) : null;
+
   // 通知スイッチの切替ハンドラ
   const handleNotificationToggle = async (checked: boolean) => {
     if (!user) return;
     if (isNotifSaving) return;
 
-    const prev = isNotifEnabled;
-    setIsNotifEnabled(checked);
+    if (checked && notifState.kind === "other") {
+      const name = notifState.device?.label ?? "ほかの端末";
+      const ok = confirm(
+        `${name}で通知を受け取っています。この端末に切り替えますか？\n（${name}には届かなくなります）`
+      );
+      if (!ok) return;
+    }
+
+    setPendingChecked(checked);
     setIsNotifSaving(true);
 
     try {
@@ -125,24 +163,25 @@ export default function SettingsPage() {
         // (useFcmToken内のロジックでFirestoreへの保存まで行われます)
         const saved = await requestNotificationPermission();
         if (!saved) {
-          // 許可されなかったなどでトークンを保存できなかった。スイッチを戻す
-          setIsNotifEnabled(prev);
+          // 許可されなかったなどでトークンを保存できなかった（スイッチは保存されている状態に戻る）
           alert(
             "通知をONにできませんでした。ブラウザで通知を許可しているか確かめてください。iPhone では、ホーム画面に追加したアプリから使えます。"
           );
         }
       } else {
-        // OFFにする: Firestoreからトークンを削除する
+        // OFFにする: Firestoreからトークンと端末の記録を削除する（この端末で受け取っているときだけ押せる）
         const userRef = doc(db, "users", user.uid);
         await updateDoc(userRef, {
           fcmToken: deleteField(),
+          fcmDevice: deleteField(),
         });
       }
     } catch (error) {
       console.error("Notification toggle error:", error);
-      setIsNotifEnabled(prev); // 失敗時は戻す
       alert("設定の変更に失敗しました。");
     } finally {
+      // 失敗したときも、スイッチは保存されている状態に戻る
+      setPendingChecked(null);
       setIsNotifSaving(false);
     }
   };
@@ -197,7 +236,7 @@ export default function SettingsPage() {
       } else if (result === "gone") {
         // サーバーがトークンを消したので、スイッチは OFF に戻る
         alert(
-          "この端末には通知が届かなくなっていました。記念日通知をもう一度ONにしてください。"
+          "通知を受け取る端末に届かなくなっていました。通知を受け取りたい端末で、記念日通知をもう一度ONにしてください。"
         );
       } else {
         alert(
@@ -336,10 +375,15 @@ export default function SettingsPage() {
                 記念日通知
               </Label>
               <p className="text-xs text-muted-foreground">
-                {isNotifEnabled
-                  ? "現在はONになっています"
-                  : "現在はOFFになっています"}
+                {isThisDevice
+                  ? "この端末で受け取っています"
+                  : otherDevice
+                    ? "ほかの端末で受け取っています"
+                    : "現在はOFFになっています"}
               </p>
+              {otherDevice && (
+                <p className="text-xs text-muted-foreground">{otherDevice}</p>
+              )}
             </div>
 
             {isSettingsLoading ? (
@@ -354,7 +398,7 @@ export default function SettingsPage() {
                 )}
                 <Switch
                   id="notif-toggle"
-                  checked={isNotifEnabled}
+                  checked={pendingChecked ?? isThisDevice}
                   onCheckedChange={handleNotificationToggle}
                   disabled={isNotifSaving}
                 />
@@ -362,10 +406,14 @@ export default function SettingsPage() {
             )}
           </div>
 
-          {isNotifEnabled && (
+          {hasReceiver && (
             <div className="flex items-center justify-between gap-3 py-2">
               <p className="text-xs text-muted-foreground">
-                最後に通知をONにした端末に届きます
+                送り先:{" "}
+                {isThisDevice
+                  ? "この端末"
+                  : (notifState.kind === "other" && notifState.device?.label) ||
+                    "ほかの端末"}
               </p>
               <Button
                 variant="outline"
@@ -384,7 +432,7 @@ export default function SettingsPage() {
             <div className="space-y-0.5">
               <p className="text-base font-medium">事前通知</p>
               <p className="text-xs text-muted-foreground">
-                {isNotifEnabled
+                {hasReceiver
                   ? "当日に加えて、選んだタイミングでもお知らせします"
                   : "記念日通知をONにすると使えます"}
               </p>
@@ -400,8 +448,8 @@ export default function SettingsPage() {
                   onCheckedChange={(checked) =>
                     handleDaysBeforeToggle(days, checked)
                   }
-                  // 記念日通知が OFF（fcmToken がない）だと、cron は事前通知も送らない
-                  disabled={isSettingsLoading || !isNotifEnabled}
+                  // どの端末でも受け取っていない（fcmToken がない）と、cron は事前通知も送らない
+                  disabled={isSettingsLoading || !hasReceiver}
                 />
               </div>
             ))}
