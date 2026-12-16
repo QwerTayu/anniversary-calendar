@@ -9,7 +9,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 - `npm run dev`・`npm run build`・`npm run lint`。変更したら `npm run build` と `npm run lint` を通す。
   - `npm run build` は、Admin SDK の環境変数（`.env.local`）がないと、`lib/firebase/admin.ts` の初期化で落ちる（`Service account object must contain a string "project_id" property.`）。コードが壊れたのではない。worktree では、元のリポジトリの `.env.local` をコピーしてよい。
 - `npm run test:rules`：Firestore エミュレーターを立てて、`tests/*.test.mjs` を 1 つずつ順に動かす。Java が要る。プロジェクト ID は `demo-` で始まるもので、本番には触れない。アプリのテストはこれだけ。
-  - セキュリティルール（`tests/firestore.rules.test.mjs`）、パートナー連携の Admin 側の処理（`tests/partner.test.mjs`）、通知と日付の関数（`tests/notification.test.mjs`・`tests/test-notification.test.mjs`・`tests/date-utils.test.mjs`・`tests/anniversary.test.mjs`・`tests/device.test.mjs`）、通知の許可とトークンのフック（`tests/use-fcm-token.test.mjs`。Firebase を `tests/stubs/firebase.mjs` の作り物にし、本物のフックを動かす）、通知を押したときの Service Worker（`tests/firebase-messaging-sw.test.mjs`。SDK は読み込まず、SW のグローバルを作り物にして動かす）。
+  - セキュリティルール（`tests/firestore.rules.test.mjs`）、パートナー連携の Admin 側の処理（`tests/partner.test.mjs`）、通知と日付の関数（`tests/notification.test.mjs`・`tests/test-notification.test.mjs`・`tests/date-utils.test.mjs`・`tests/anniversary.test.mjs`・`tests/device.test.mjs`・`tests/milestone.test.mjs`）、通知の許可とトークンのフック（`tests/use-fcm-token.test.mjs`。Firebase を `tests/stubs/firebase.mjs` の作り物にし、本物のフックを動かす）、通知を押したときの Service Worker（`tests/firebase-messaging-sw.test.mjs`。SDK は読み込まず、SW のグローバルを作り物にして動かす）。
   - テストから `lib/` の `.ts` を読むので、テストで使う関数は Node の型の除去で読める書き方にする（型の import は `import type`、`@/` の別名を使わない）。
 - `npx firebase deploy --only firestore`：`firestore.rules` と `firestore.indexes.json` を本番に出す。**本番が変わる**ので、打つ前にユーザーに確かめる。
 - `node scripts/check-partners.mjs`：本番の `users` から、`partnerId` が相互になっていないものを探す（読むだけ）。`service-account.json` を読む。`--fix` を付けると、見つかった `partnerId` を本番から消す。**本番が変わる**ので、`--fix` は打つ前にユーザーに確かめる。
@@ -87,7 +87,11 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 - `users.mainMemoryId` に 1 つだけ持つ。`memories` に `isPinned` を持たせるより「1 人 1 つ」を守りやすいため。
 - 別の記念日と競合したら confirm を出し、キャンセルなら保存しない。
 - 未来の日付はピン留めできない（経過日数がマイナスになるため）。止めているのは、フォームの保存（`MemoryForm`）と、日付のモーダルのピンのボタン（`DayDetailModal`）の 2 か所で、どちらも `lib/date-utils.ts` の `isFutureDate` を使う。ピン留めの入口を足したら、そこでも止める。
-- ヘッダーには、ピン留めした記念日の当日を 1st として数えた日数を、「101st Day Anniversary」のように序数で出す（`components/layout/Header.tsx` の `formatOrdinalDay`）。ピン留めがなければ「Anniversary Calendar」と出す。パートナーの共有記念日もピン留めできる（v2.0）。
+- ヘッダーには、ピン留めした記念日の当日を 1st として数えた日数を、「101st Day Anniversary」のように序数で出す（`lib/milestone.ts` の `pinnedProgressOf`・`ordinal`）。ピン留めがなければ「Anniversary Calendar」と出す。パートナーの共有記念日もピン留めできる（v2.0）。ピン留めした記念日の読み込みは、ヘッダーとホームで `hooks/usePinnedMemory.ts` を使う。
+- **節目の日のお祝い**（2026-12-16 にユーザーが決めた）：ピン留めした記念日の n 周年の日と、100 日ごと（100・200…日目。当日を 1 日目として数える）の日に、ホームのいちばん上にお祝いのカード（`components/home/MilestoneCard.tsx`）を出し、紙吹雪を降らせる。周年と 100 日ごとが重なる日は周年を出す。平年は、2/29 の記念日の周年を 3/1 に祝う（通知と同じ）。
+  - 見た目は今の画面の世界観を守る。カードはほかと同じ白で、グラデーション・濃い色の枠・色の塊は使わない（ユーザーが「AI っぽい」と嫌った）。色は赤（`red-600`）で、節目の日だけ、ヘッダーの文字・カードの数字・ハートを赤にする。ヘッダーのアイコンは `Gem` のままにし、絵文字にしない。
+  - カードの右下のケーキ（`public/stickers/cake.png`）は、daily-report の挿絵と同じプロンプト（クレヨンのステッカー風。モチーフだけケーキ）で agy に作らせ、外側の白を透かしたもの。
+  - 紙吹雪（`components/home/Confetti.tsx`）は、端末ごとにその日はじめてホームを開いたときだけ降らせる（localStorage の `anniversary-calendar:confettiShown`）。動きを減らす設定の端末では出さない。
 
 ### パートナー連携（v2.0）
 
