@@ -15,22 +15,16 @@ export function MilestoneCard({
   memory,
   milestone,
   dayCount,
-  today,
 }: {
   memory: Memory;
   milestone: Milestone;
   dayCount: number;
-  today: string; // 紙吹雪を 1 日 1 回にするための、今日の日付（yyyy-MM-dd）
 }) {
   const since = format(memory.eventDate.toDate(), "yyyy/M/d");
 
   return (
     <>
-      {/* 印が変わったら作り直し、その印でもう一度降らせるかを決め直す */}
-      <Confetti
-        key={`${today}:${memory.id}:${milestone.kind}${milestone.n}`}
-        mark={`${today}:${memory.id}:${milestone.kind}${milestone.n}`}
-      />
+      <Confetti />
       <Card className="relative overflow-visible py-0">
         <CardContent className="px-4 py-5 text-center">
           <div className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
