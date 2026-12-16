@@ -5,7 +5,10 @@ export const calls = (globalThis.__firebaseCalls ??= []);
 // @/lib/firebase/client
 export const app = {};
 export const db = {};
-export const auth = { currentUser: { uid: "alice" } };
+export const auth = {
+  currentUser: { uid: "alice" },
+  authStateReady: async () => {},
+};
 
 // firebase/messaging
 export const getMessaging = () => ({});
@@ -15,9 +18,12 @@ export const getToken = async () => {
 };
 export const onMessage = () => () => {};
 
-// firebase/firestore
+// firebase/firestore。users/alice の中身は globalThis.__userDoc に置く
 export const doc = (_db, ...path) => ({ path: path.join("/") });
+export const getDoc = async (ref) => ({
+  data: () => (ref.path === "users/alice" ? globalThis.__userDoc : undefined),
+});
 export const setDoc = async (ref, data) => {
-  calls.push(["setDoc", ref.path, data.fcmToken]);
+  calls.push(["setDoc", ref.path, data.fcmToken, data.fcmDevice]);
 };
 export const serverTimestamp = () => "ts";

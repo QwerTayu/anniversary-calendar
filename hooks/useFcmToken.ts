@@ -1,9 +1,64 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { getMessaging, getToken, onMessage } from "firebase/messaging";
 import { app, db, auth } from "@/lib/firebase/client";
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
+import { deviceLabelOf, shouldResaveToken } from "@/lib/device";
 
 const permissionSubscribers = new Set<() => void>();
+
+// この端末の id。localStorage に置き、通知を ON にした端末（users.fcmDevice.id）と比べる。
+// localStorage が使えないとき（プライベートブラウズなど）は null で、トークンが同じかだけで見分ける
+const DEVICE_ID_KEY = "anniversary-calendar:deviceId";
+export const getDeviceId = (): string | null => {
+  try {
+    let id = localStorage.getItem(DEVICE_ID_KEY);
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem(DEVICE_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return null;
+  }
+};
+
+// users.fcmDevice に書く、この端末の id と名前
+const currentDevice = (id: string) => ({
+  id,
+  label: deviceLabelOf(
+    navigator.userAgent,
+    (typeof matchMedia === "function" &&
+      matchMedia("(display-mode: standalone)").matches) ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true,
+    navigator.maxTouchPoints ?? 0
+  ),
+});
+
+// ページを開いて取ったトークンを、この端末が受け取る端末なら保存し直す。
+// getToken は 7 日ごとにトークンを更新するので、保存し直さないと Firestore に古いトークンが残る
+export const resaveTokenIfNeeded = async (currentToken: string) => {
+  await auth.authStateReady();
+  const user = auth.currentUser;
+  const id = getDeviceId();
+  if (!user || !id) return;
+  const userRef = doc(db, "users", user.uid);
+  const data = (await getDoc(userRef)).data();
+  if (!shouldResaveToken(data?.fcmToken, data?.fcmDevice, id, currentToken)) {
+    return;
+  }
+  await setDoc(
+    userRef,
+    {
+      fcmToken: currentToken,
+      fcmDevice: {
+        ...currentDevice(id),
+        enabledAt: data?.fcmDevice?.enabledAt ?? serverTimestamp(),
+      },
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+};
 
 const canUseNotifications = () =>
   typeof window !== "undefined" && "Notification" in window;
@@ -85,6 +140,7 @@ export function useFcmToken() {
             });
             if (currentToken) {
               setToken(currentToken);
+              await resaveTokenIfNeeded(currentToken);
             }
           }
         } catch (error) {
@@ -125,6 +181,11 @@ export function useFcmToken() {
                 userRef,
                 {
                   fcmToken: currentToken,
+                  // どの端末で ON にしたか（設定画面で「この端末か・ほかの端末か」を出す）
+                  fcmDevice: {
+                    ...currentDevice(getDeviceId() ?? crypto.randomUUID()),
+                    enabledAt: serverTimestamp(),
+                  },
                   updatedAt: serverTimestamp(),
                 },
                 { merge: true }
