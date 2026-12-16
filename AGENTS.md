@@ -9,7 +9,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 - `npm run dev`・`npm run build`・`npm run lint`。変更したら `npm run build` と `npm run lint` を通す。
   - `npm run build` は、Admin SDK の環境変数（`.env.local`）がないと、`lib/firebase/admin.ts` の初期化で落ちる（`Service account object must contain a string "project_id" property.`）。コードが壊れたのではない。worktree では、元のリポジトリの `.env.local` をコピーしてよい。
 - `npm run test:rules`：Firestore エミュレーターを立てて、`tests/*.test.mjs` を 1 つずつ順に動かす。Java が要る。プロジェクト ID は `demo-` で始まるもので、本番には触れない。アプリのテストはこれだけ。
-  - セキュリティルール（`tests/firestore.rules.test.mjs`）、パートナー連携の Admin 側の処理（`tests/partner.test.mjs`）、通知と日付の関数（`tests/notification.test.mjs`・`tests/test-notification.test.mjs`・`tests/date-utils.test.mjs`・`tests/anniversary.test.mjs`）、通知を押したときの Service Worker（`tests/firebase-messaging-sw.test.mjs`。SDK は読み込まず、SW のグローバルを作り物にして動かす）。
+  - セキュリティルール（`tests/firestore.rules.test.mjs`）、パートナー連携の Admin 側の処理（`tests/partner.test.mjs`）、通知と日付の関数（`tests/notification.test.mjs`・`tests/test-notification.test.mjs`・`tests/date-utils.test.mjs`・`tests/anniversary.test.mjs`・`tests/device.test.mjs`）、通知の許可とトークンのフック（`tests/use-fcm-token.test.mjs`。Firebase を `tests/stubs/firebase.mjs` の作り物にし、本物のフックを動かす）、通知を押したときの Service Worker（`tests/firebase-messaging-sw.test.mjs`。SDK は読み込まず、SW のグローバルを作り物にして動かす）。
   - テストから `lib/` の `.ts` を読むので、テストで使う関数は Node の型の除去で読める書き方にする（型の import は `import type`、`@/` の別名を使わない）。
 - `npx firebase deploy --only firestore`：`firestore.rules` と `firestore.indexes.json` を本番に出す。**本番が変わる**ので、打つ前にユーザーに確かめる。
 - `node scripts/check-partners.mjs`：本番の `users` から、`partnerId` が相互になっていないものを探す（読むだけ）。`service-account.json` を読む。`--fix` を付けると、見つかった `partnerId` を本番から消す。**本番が変わる**ので、`--fix` は打つ前にユーザーに確かめる。
@@ -33,7 +33,7 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
   - `mmdd` は、年を無視して月日で検索するためのフィールド。Timestamp では「どの年でも 12/12」のクエリが書けないため。保存・更新のたびに `eventDate` から計算し直す。
   - 月のデータは `mmdd >= "mm00"` かつ `<= "mm99"` で取る。月末を計算しなくてよく、課金はヒットした件数なので範囲を広げても変わらない（`mm30` で止めると 31 日が漏れる）。
   - `eventDate` は作成日時ではなく、記念日そのものの年月日。
-- `users/{uid}`：`userId`・`displayName`・`email`・`fcmToken`・`partnerId`・`mainMemoryId`・`notifyDaysBefore`（事前通知の日数の配列）・`createdAt`・`updatedAt`。ログイン時に `ensureUserDocument` が作る。
+- `users/{uid}`：`userId`・`displayName`・`email`・`fcmToken`・`fcmDevice`（通知を ON にした端末の `id`・`label`・`enabledAt`）・`partnerId`・`mainMemoryId`・`notifyDaysBefore`（事前通知の日数の配列）・`createdAt`・`updatedAt`。ログイン時に `ensureUserDocument` が作る。
 - `invitations/{code}`：パートナー招待コード（6 文字）。`issuerId`・`expiresAt`（5 分）・`createdAt`。
 - セキュリティルールは `firestore.rules`、インデックスは `firestore.indexes.json` で管理する（2026-12 まではコンソールで直接管理していた）。コンソールでは変えず、ファイルを変えてデプロイする。Admin SDK（cron・API）はルールを通らない。
   - `users`：読めるのは自分だけ。パートナーにも読ませない（相手の `fcmToken` を自分の `users` に写すと、「試しに送る」や cron が相手の端末に送ってしまうため）。パートナーのメールアドレスは `/api/partner` が返す。書けるのは自分だけで、`partnerId` はクライアントから変えられない（作るときは空だけ）。消すこともできない。
@@ -63,9 +63,12 @@ Next.js 16（App Router・Turbopack）、React 19、Tailwind v4、shadcn/ui、Fi
 ### 通知
 
 - 通知は毎朝 1 回だけ。Hobby の Vercel Cron は 1 日 1 回までで、時刻は 1 時間の幅でずれる（`0 0 * * *` は 9:00〜9:59 JST のどこかで動く）。9:00 ちょうどに届かないのはバグではない。ユーザーごとの時刻指定は無料枠ではできない（将来の TODO）。
-- **FCM トークンは 1 人 1 つ**（`users.fcmToken`）。別の端末で ON にすると上書きされ、前の端末には届かなくなる。これは仕様なので、複数端末対応に変えない。
+- **FCM トークンは 1 人 1 つ**（`users.fcmToken`）。別の端末で ON にすると上書きされ、前の端末には届かなくなる。これは仕様なので、複数端末対応に変えない（2026-12-16 に、複数端末ではなく「どの端末で受け取っているかを出す」形にすると決めた）。
+  - どの端末で ON にしたかを `users.fcmDevice` に持つ。端末の `id` はその端末の localStorage（`anniversary-calendar:deviceId`）にも置き、`label` は userAgent から作る（`lib/device.ts`）。
+  - 設定画面のスイッチは「この端末で受け取っているか」（端末の `id` が同じか、この端末で取ったトークンが同じか）。ほかの端末で受け取っていれば OFF と出し、その端末の名前と日付を添える。ON にすると、確かめてから切り替える。「試しに送る」と事前通知は、どこかの端末で受け取っていれば使える。
+  - ページを開くたびに `getToken` を呼び、この端末が受け取る端末なのにトークンが Firestore と違えば（7 日ごとに更新される）、保存し直す（`useFcmToken` の `resaveTokenIfNeeded`）。ほかの端末・OFF のときは上書きしない。
 - 通知の許可は、ページを開いたときではなく、ボタン（`FcmManager`・設定画面のスイッチ）を押したときに求める。自動で求めるとブラウザにブロックされやすいため。
-- 設定画面のスイッチの OFF は「サーバーからトークンを消す」こと。ブラウザで一度ブロックした許可はアプリからは戻せない。
+- 設定画面のスイッチの OFF は「サーバーからトークンと `fcmDevice` を消す」こと。ブラウザで一度ブロックした許可はアプリからは戻せない。
 - 当日の通知には、自分の記念日と、パートナーが `isShared` にした記念日をまとめる。
 - 事前通知：設定画面で「前日・3日前・1週間前」を選べる（`users.notifyDaysBefore`、選べる値は `lib/notification.ts`）。記念日通知が OFF のときは選べない（`fcmToken` がないと cron は何も送らない）。
   - ルールは `notifyDaysBefore` の中身を見ないので、cron は `normalizeDaysBefore` で選べる値だけに絞ってから回す。絞らないと、`[0, 1, 1, 1]` のような配列で同じ通知が何通も届く。
